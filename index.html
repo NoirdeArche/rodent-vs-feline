@@ -28,10 +28,10 @@ button.p{background:var(--ac);color:#fff;border-color:var(--ac)}button:disabled{
   <h2 style="text-align:center;margin:4px">Rodent vs Feline</h2>
   <p style="text-align:center;font-size:13px;margin:4px">Pilih mode permainan</p>
   <div class="row"><b>Nickname</b><input id="nickMenu" maxlength="16" placeholder="Nama panggilan kamu…" style="flex:1" oninput="syncNick(this.value)"></div>
-  <div class="row"><button class="p" style="flex:1" onclick="pickMode('normal')">⚔️ Normal Mode (default)</button></div>
-  <div class="row"><button style="flex:1" onclick="pickMode('fast')">🐭 Fast Mode (tanpa kemampuan)</button></div>
-  <div class="row"><button style="flex:1" onclick="pickMode('draft')">🎯 Draft Pick (pilih + ban)</button></div>
-  <div class="row"><button style="flex:1" onclick="showNet()">🌐 Online (host / gabung)</button></div>
+  <div class="row"><button type="button" class="p" style="flex:1" onclick="pickMode('normal')">⚔️ Normal Mode (default)</button></div>
+  <div class="row"><button type="button" style="flex:1" onclick="pickMode('fast')">🐭 Fast Mode (tanpa kemampuan)</button></div>
+  <div class="row"><button type="button" style="flex:1" onclick="pickMode('draft')">🎯 Draft Pick (pilih + ban)</button></div>
+  <div class="row"><button type="button" style="flex:1" onclick="showNet()">🌐 Online (host / gabung)</button></div>
   <div class="row"><label><input type="checkbox" id="snd" checked> Suara</label></div>
  </div>
 
@@ -41,7 +41,7 @@ button.p{background:var(--ac);color:#fff;border-color:var(--ac)}button:disabled{
   <div class="row"><b>Jumlah pemain</b><select id="n" onchange="roster();pushLobbyConfig()"></select></div>
   <div id="roster"></div>
   <details><summary>Lihat kartu peran</summary><div id="cards" style="font-size:13px;max-height:260px;overflow:auto"></div></details>
-  <div class="row"><button class="p" id="start">Mulai</button><button onclick="fullResetToMenu()">Kembali</button></div>
+  <div class="row"><button type="button" class="p" id="start">Mulai</button><button type="button" onclick="fullResetToMenu()">Kembali</button></div>
   <small>Pilih slot <b>Online</b> untuk pemain yang bergabung lewat room Firebase. Di mode Normal/Fast, pemain online bisa memilih peran sendiri sebelum dimulai.</small>
  </div>
 
@@ -49,25 +49,25 @@ button.p{background:var(--ac);color:#fff;border-color:var(--ac)}button:disabled{
   <b>🌐 Main Online (Firebase)</b>
   <div style="font-size:13px;margin:4px 0">Atur nickname dulu, lalu buat room (jadi host) atau gabung memakai kode room.</div>
   <div class="row"><b>Nickname</b><input id="nnick" maxlength="16" placeholder="Nama panggilan kamu…" style="flex:1" oninput="syncNick(this.value)"></div>
-  <div class="row"><button class="p" onclick="netHost()">Buat room (jadi host)</button></div>
-  <div class="row"><input id="ncode" placeholder="kode room" size="8"><button onclick="netJoin()">Gabung</button></div>
+  <div class="row"><button type="button" class="p" onclick="netHost()">Buat room (jadi host)</button></div>
+  <div class="row"><input id="ncode" placeholder="kode room" size="8"><button type="button" onclick="netJoin()">Gabung</button></div>
   <div id="nst" style="font-size:13px;margin-top:6px"></div>
   <div id="nst2" style="font-size:13px"></div>
   <div id="peerRoleBox" style="font-size:13px;margin-top:6px"></div>
-  <div class="row"><button onclick="fullResetToMenu()">Kembali</button></div>
+  <div class="row"><button type="button" onclick="fullResetToMenu()">Kembali</button></div>
  </div>
 
  <div class="card" id="draft" hidden></div>
  <div class="card" id="game" hidden>
   <div id="turn"></div>
-  <div class="row"><button class="p" id="roll">🎲 Lempar dadu</button><span id="dice">–</span><span id="steps"></span></div>
+  <div class="row"><button type="button" class="p" id="roll">🎲 Lempar dadu</button><span id="dice">–</span><span id="steps"></span></div>
   <div id="items"></div>
   <div id="st" style="font-size:13px;margin:4px 0"></div>
   <div id="abs" class="row" style="flex-wrap:wrap"></div>
-  <div class="row"><button id="reset">Ulang</button><button onclick="fullResetToMenu()">Menu</button></div>
+  <div class="row"><button type="button" id="reset">Ulang</button><button type="button" onclick="fullResetToMenu()">Menu</button></div>
  </div>
  <div class="card" id="rc" style="font-size:13px" hidden></div>
- <div class="card" id="chatc" hidden><b>💬 Chat (semua pemain)</b><div id="chatlog" style="max-height:120px;overflow:auto;font-size:13px;margin:4px 0"></div><div class="row"><input id="chatin" maxlength="200" style="flex:1" placeholder="ketik pesan…" onkeydown="if(event.key=='Enter')chatSend()"><button onclick="chatSend()">Kirim</button></div></div>
+ <div class="card" id="chatc" hidden><b>💬 Chat (semua pemain)</b><div id="chatlog" style="max-height:120px;overflow:auto;font-size:13px;margin:4px 0"></div><div class="row"><input id="chatin" maxlength="200" style="flex:1" placeholder="ketik pesan…" onkeydown="if(event.key=='Enter')chatSend()"><button type="button" onclick="chatSend()">Kirim</button></div></div>
  <div class="card"><b>Log</b><div id="log"></div></div>
  <div class="card" style="font-size:13px">Klik kotak kuning di sebelah bidakmu untuk melangkah. Terowongan abu-abu ✖ = ditutup (Maid), biru = dikunci (Hacker); cincin emas pada bidak = target kemampuan; area berwarna di peta = jangkauan kemampuanmu. 🪤 jebakan · 🍰 kue · 🔑 kunci · 🚪 pintu · cokelat = terowongan (khusus Rodent) · merah = Markas Rodent · biru = Markas Feline.</div>
 </div></div>
@@ -98,8 +98,10 @@ function activeNick(fallback){return SAVED_NICK||fallback||'Pemain'}
 function resetMatchStateOnly(){
   clearTimeout(timer);timer=null;
   S=null;DRF=0;DFT=null;
-  $('game').hidden=true;$('draft').hidden=true;$('rc').hidden=true;
-  $('log').innerHTML='';
+  if($('game'))$('game').hidden=true;
+  if($('draft'))$('draft').hidden=true;
+  if($('rc'))$('rc').hidden=true;
+  if($('log'))$('log').innerHTML='';
 }
 
 function fullResetToMenu(){
@@ -108,8 +110,10 @@ function fullResetToMenu(){
   ONLINE=0;window.HOSTING=0;window.MIRROR=0;
   MODE='normal';
   if($('modeSel'))$('modeSel').value='normal';
-  $('net').hidden=true;$('setup').hidden=true;$('chatc').hidden=true;
-  $('menu').hidden=false;
+  if($('net'))$('net').hidden=true;
+  if($('setup'))$('setup').hidden=true;
+  if($('chatc'))$('chatc').hidden=true;
+  if($('menu'))$('menu').hidden=false;
   draw();
 }
 
@@ -124,7 +128,8 @@ function pickMode(m){
   syncNick($('nickMenu')?.value||'');
   MODE=m;DRF=0;DFT=null;
   if($('modeSel'))$('modeSel').value=m;
-  $('menu').hidden=true;$('setup').hidden=false;
+  if($('menu'))$('menu').hidden=true;
+  if($('setup'))$('setup').hidden=false;
   roster();sfx('click');
 }
 
@@ -152,7 +157,7 @@ const TY={Martial:'Thief,Survivor,Wrestler,Sheriff,Knight,Cowboy,Kitten,Glutony,
 for(const[t,a]of Object.entries(TY))a.split(',').forEach(r=>{if(INFO[r])INFO[r]='['+t+'] '+INFO[r]});
 for(let i=3;i<=8;i++)$('n').add(new Option(i+' pemain ('+FORM[i][0]+' Rodent vs '+FORM[i][1]+' Feline)',i));
 
-let PEER_ROLE_PICKS={}; // { [peerId]: { slot: number, role: string } }
+let PEER_ROLE_PICKS={};
 
 function roster(){
   const n=+$('n').value,[r,f]=FORM[n];let h='';
@@ -160,7 +165,7 @@ function roster(){
     const t=i<r?'Rodent '+(i+1):'Feline '+(i-r+1);
     const rl=ROLES[i<r?'R':'F'],k=(i<r?i:i-r)%rl.length+1;
     const roleDisabled=(ONLINE&&MODE=='draft')?' disabled':'';
-    h+=`<div class="row"><b>${t}</b><select class="ai" onchange="roster();pushLobbyConfig()"><option value="0">Manusia</option><option value="1"${i>0?' selected':''}>AI</option><option value="2">Online</option></select><select class="rl" data-t="${i<r?'R':'F'}" onchange="uniq();pushLobbyConfig()"${roleDisabled}>${['—',...rl].map((x,j)=>`<option${j==(MODE=='fast'?0:k)?' selected':''}>${x}</option>`).join('')}</select></div>`;
+    h+='<div class="row"><b>'+t+'</b><select class="ai" onchange="roster();pushLobbyConfig()"><option value="0">Manusia</option><option value="1"'+(i>0?' selected':'')+'>AI</option><option value="2">Online</option></select><select class="rl" data-t="'+(i<r?'R':'F')+'" onchange="uniq();pushLobbyConfig()"'+roleDisabled+'>'+['—',...rl].map((x,j)=>'<option'+(j==(MODE=='fast'?0:k)?' selected':'')+'>'+x+'</option>').join('')+'</select></div>';
   }
   $('roster').innerHTML=h;
   applyPeerRolePicksToRoster();
@@ -205,7 +210,7 @@ function renderPeerRolePickerUI(){
       h+='<div style="margin:4px 0"><b>'+s.label+'</b>: ';
       h+=s.roles.map(rl=>{
         const active=curSlot&&myPick.role===rl;
-        return `<button${active?' class="p"':''} onclick="sendPeerRolePick(${s.i},'${rl}')">${rl}</button>`;
+        return '<button type="button"'+(active?' class="p"':'')+' onclick="sendPeerRolePick('+s.i+',\''+rl+'\')">'+rl+'</button>';
       }).join(' ');
       h+='</div>';
     });
@@ -229,7 +234,7 @@ function sendPeerRolePick(slot,role){
 
 $('n').onchange=()=>{roster();pushLobbyConfig()};
 $('n').value=4;roster();
-$('cards').innerHTML=Object.entries(ROLES).map(([t,a])=>a.map(r=>`<p><b>${t=='R'?'🐭':'🐱'} ${r}</b><br>${INFO[r]}</p>`).join('')).join('');
+$('cards').innerHTML=Object.entries(ROLES).map(([t,a])=>a.map(r=>'<p><b>'+(t=='R'?'🐭':'🐱')+' '+r+'</b><br>'+INFO[r]+'</p>').join('')).join('');
 
 function launchMatch(forcedRoles){
   resetMatchStateOnly();
@@ -421,7 +426,6 @@ function soulBack(p){const q=p.sb;p.sb=null;p.pg=false;if(q){q.pg=true;q.ctl=nul
 function soulStay(p){return fdist()[p.y][p.x]>8}
 function soulChoice(k){const p=cp();if(S.phase!='soul')return;if(k==0){soulBack(p);S.phase='roll';S.first=true;S.used=false}else soulStart(p,p.sb);drive()}
 
-// ---------- DRAFT (mendukung lokal & online) ----------
 let DRF=0,DFT=null;
 function draftSlotOwner(D,s){return s.w!==undefined?s.w:(s.tm=='R'?s.i-1:D.r+s.i-1)}
 function seatMatches(slotIdx){
@@ -453,11 +457,11 @@ function blindUI(T){
     h+='<div style="margin:6px 0"><b>'+slotName(i)+'</b>: ';
     if(D.ai[i])h+='<i>AI memilih otomatis ('+(sel||'...')+')</i>';
     else if(!canEdit)h+='<i>Menunggu '+slotName(i)+' ('+(sel||'belum pilih')+')</i>';
-    else h+=all.map(x=>`<button${sel==x?' class="p"':''}${chosen.includes(x)&&sel!=x?' disabled':''} onclick="blindSet('${T}',${i},'${x}')">${x}</button>`).join(' ');
+    else h+=all.map(x=>'<button type="button"'+(sel==x?' class="p"':'')+(chosen.includes(x)&&sel!=x?' disabled':'')+' onclick="blindSet(\''+T+'\','+i+',\''+x+'\')">'+x+'</button>').join(' ');
     h+='</div>';
   });
   const canLock=!ONLINE||sl.some(i=>!D.ai[i]&&seatMatches(i));
-  h+='<button class="p" '+(sl.every(i=>D.bl[T][i])&&canLock?'':'disabled')+' onclick="blindLock(\''+T+'\')">🔒 Kunci ban tim</button>';
+  h+='<button type="button" class="p" '+(sl.every(i=>D.bl[T][i])&&canLock?'':'disabled')+' onclick="blindLock(\''+T+'\')">🔒 Kunci ban tim</button>';
   $('draft').innerHTML=h;
 }
 function blindSet(T,i,x){
@@ -485,12 +489,12 @@ function draftNext(){
       D.sl.F.forEach(i=>ifPresent(D.bl.F[i],x=>D.bn.R.push(x)));
     }
     if(D.ai.every(Boolean)){D.i++;return draftNext()}
-    $('draft').innerHTML='<b>🔓 Ban terungkap</b><div style="margin:6px 0">Tim Rodent mem-ban (Feline): <b>'+D.bn.F.join(', ')+'</b><br>Tim Feline mem-ban (Rodent): <b>'+D.bn.R.join(', ')+'</b></div><button class="p" onclick="draftRevealNext()">Lanjut ke Pick</button>';
+    $('draft').innerHTML='<b>🔓 Ban terungkap</b><div style="margin:6px 0">Tim Rodent mem-ban (Feline): <b>'+D.bn.F.join(', ')+'</b><br>Tim Feline mem-ban (Rodent): <b>'+D.bn.R.join(', ')+'</b></div><button type="button" class="p" onclick="draftRevealNext()">Lanjut ke Pick</button>';
     if(window.HOSTING)bcastDraft();return;
   }
   const pool=ROLES[s.tm].filter(x=>!D.bn[s.tm].includes(x)&&!Object.values(D.pk).includes(x)),who=draftSlotOwner(D,s);
   if(D.ai[who])return draftDo(bestPick(pool,s,D));
-  $('draft').innerHTML='<b>Draft Pick ('+(D.i+1)+'/'+D.st.length+')</b><br>'+(s.k=='p'?(s.tm=='R'?'Rodent ':'Feline ')+s.i+' memilih peran':slotName(who)+' mem-BAN 1 peran '+(s.tm=='R'?'Rodent':'Feline')+' (terbuka)')+'<div style="margin:6px 0">'+pool.map(x=>`<button onclick="draftDo('${x}')">${x}</button>`).join(' ')+'</div><small>Dipilih: '+Object.values(D.pk).join(', ')+' · Ban: '+D.bn.R.concat(D.bn.F).join(', ')+'</small>';
+  $('draft').innerHTML='<b>Draft Pick ('+(D.i+1)+'/'+D.st.length+')</b><br>'+(s.k=='p'?(s.tm=='R'?'Rodent ':'Feline ')+s.i+' memilih peran':slotName(who)+' mem-BAN 1 peran '+(s.tm=='R'?'Rodent':'Feline')+' (terbuka)')+'<div style="margin:6px 0">'+pool.map(x=>'<button type="button" onclick="draftDo(\''+x+'\')">'+x+'</button>').join(' ')+'</div><small>Dipilih: '+Object.values(D.pk).join(', ')+' · Ban: '+D.bn.R.concat(D.bn.F).join(', ')+'</small>';
   if(window.HOSTING)bcastDraft();
 }
 function ifPresent(v,fn){if(v)fn(v)}
@@ -499,12 +503,12 @@ function renderMirrorDraft(D){
   const s=D.st[D.i];if(!s)return;
   if(s.k=='blind'){blindUI(s.team);return}
   if(s.k=='reveal'){
-    $('draft').innerHTML='<b>🔓 Ban terungkap</b><div style="margin:6px 0">Tim Rodent mem-ban (Feline): <b>'+D.bn.F.join(', ')+'</b><br>Tim Feline mem-ban (Rodent): <b>'+D.bn.R.join(', ')+'</b></div><button class="p" onclick="draftRevealNext()">Lanjut ke Pick</button>';return;
+    $('draft').innerHTML='<b>🔓 Ban terungkap</b><div style="margin:6px 0">Tim Rodent mem-ban (Feline): <b>'+D.bn.F.join(', ')+'</b><br>Tim Feline mem-ban (Rodent): <b>'+D.bn.R.join(', ')+'</b></div><button type="button" class="p" onclick="draftRevealNext()">Lanjut ke Pick</button>';return;
   }
   const pool=ROLES[s.tm].filter(x=>!D.bn[s.tm].includes(x)&&!Object.values(D.pk).includes(x)),who=draftSlotOwner(D,s);
   const mineTurn=seatMatches(who);
   $('draft').innerHTML='<b>Draft Pick ('+(D.i+1)+'/'+D.st.length+')</b><br>'+(s.k=='p'?(s.tm=='R'?'Rodent ':'Feline ')+s.i+' memilih peran':slotName(who)+' mem-BAN 1 peran '+(s.tm=='R'?'Rodent':'Feline')+' (terbuka)')
-    +(mineTurn?'<div style="margin:6px 0">'+pool.map(x=>`<button onclick="draftDo('${x}')">${x}</button>`).join(' ')+'</div>':'<div style="margin:6px 0"><i>Menunggu '+slotName(who)+' memilih…</i></div>')
+    +(mineTurn?'<div style="margin:6px 0">'+pool.map(x=>'<button type="button" onclick="draftDo(\''+x+'\')">'+x+'</button>').join(' ')+'</div>':'<div style="margin:6px 0"><i>Menunggu '+slotName(who)+' memilih…</i></div>')
     +'<small>Dipilih: '+Object.values(D.pk).join(', ')+' · Ban: '+D.bn.R.concat(D.bn.F).join(', ')+'</small>';
 }
 function draftScore(x,s,D){const tm=s.k=='p'?s.tm:s.by,mine=Object.entries(D.pk).filter(([i])=>(+i<D.r?'R':'F')==tm).map(e=>e[1]),opp=Object.entries(D.pk).filter(([i])=>(+i<D.r?'R':'F')!=tm).map(e=>e[1]);let v=Math.random()*.6;
@@ -541,7 +545,6 @@ function stallAI(p,d){if(d>=5)return 2;const FD=fdist(),D=dmap(p,d+2,true);let m
 function engTrap(p){const rs=[p,...S.P.filter(r=>r!==p&&r.team=='R'&&!r.pg&&!r.inb&&!r.done)];let best=null;for(const r of rs){const T0=targets(r).find(s=>s.length&&bfs(s,r)[r.y][r.x]<1e9);if(!T0)continue;const D=bfs(T0,r),P0=D[r.y][r.x],ahead=t=>D[t[1]][t[0]]<P0&&Math.abs(t[0]-r.x)+Math.abs(t[1]-r.y)<=8;if(S.off.some(k=>ahead(k.split(',').map(Number))))return null;if(!best){const c=TR.filter(t=>!S.off.includes(t.join())&&ahead(t)).sort((a,b)=>Math.abs(a[0]-r.x)+Math.abs(a[1]-r.y)-Math.abs(b[0]-r.x)-Math.abs(b[1]-r.y))[0];if(c)best=c}}return best}
 function fTargets(p){const base=fTargetsOld(p);if(p.role=='Maid'){const ins=S.P.filter(r=>r.team=='R'&&!r.pg&&!r.inb&&!r.done&&ch(r.x,r.y)=='T');if(ins.length){const mo=[];ins.forEach(r=>tcomp(r.x,r.y).forEach(k=>{const[x,y]=k.split(',').map(Number);DIRS.forEach(([a,b])=>{if(ch(x+a,y+b)=='.')mo.push([x+a,y+b])})}));return[mo,...base]}}return base}
 
-// ===== ONLINE (Firebase Realtime Database) =====
 window.HOSTING=0;window.MIRROR=0;
 let ONLINE=0,CODE='',SEQ=0,LASTN={},NLOBBY=[],NG=[],NG_MAP={},LAST_PEER_NAMES={},BT=null,BUSY=0,DIRTY=0,LASTS='',NV=0,MYSEAT='H',ACT=null;
 let FB_APP=null,FB_DB=null,FB_API=null,FB_UNSUBS=[];
@@ -728,7 +731,6 @@ function netPeers(hs){
 function netSeats(P){
   NG=NLOBBY.slice();NG_MAP={};
   const sel=[...document.querySelectorAll('.ai')].map(s=>s.value);
-  // Dahulukan peer yang sudah memilih slot tertentu
   Object.entries(PEER_ROLE_PICKS).forEach(([pid,pk])=>{
     if(!NG.includes(pid))return;
     const idx=+pk.slot;
@@ -801,12 +803,12 @@ function chatPeers(ps){ps.forEach(p=>{if(p.peer===PEER_ID)return;const c=p.prese
 
 function baseC(k){const p=cp();if(S.phase!='base')return;if(k){p.inb=false;S.phase='roll';log(p.name+' keluar dari Markas.');drive()}else{log(p.name+' tetap di Markas.');endTurn()}}
 function xh(p){const X=!S.over&&!p.ai&&(S.phase=='roll'||S.phase=='move')?xfers(p):[];window.XF=X;const nm=i=>i=='cake'?'🍰':'🔑';
- return (S.ask?`<b>${(S.ask.f===p?S.ask.t:S.ask.f).name}, setuju ${nm(S.ask.i)} ${S.ask.f.name}→${S.ask.t.name}?</b> <button onclick="doX(S.ask)">Ya</button> <button onclick="S.ask=null;ui()">Tidak</button> `:'')
- +(S.bpick?'<b>🍰 '+S.bpick.name+' pilih Buff Kue:</b> '+BN.map((t,i)=>!(BUFFS[S.bpick.role]||[]).includes(i+1)?'':`<button onclick="setBuff(${i+1})">${i+1}. ${t}</button>`).join(' ')+' ':'')
- +(S.phase=='soul'&&!p.ai?'<b>Roh '+p.name+':</b> <button onclick="soulChoice(0)">Kembali ke tubuh</button> <button onclick="soulChoice(1)">Tetap merasuki</button> ':'')
- +(S.phase=='cpick'?'<b>Pilih target kendali:</b> '+S.cpick.list.map(t=>`<button onclick="pickCtl(S.cpick.by,S.P[${t.id}])">${t.name}</button>`).join(' ')+' ':'')+(S.phase=='grp'?'<b>Arahkan Feline ('+S.grp.n+' langkah):</b> '+[['⬆',0,-1],['⬇',0,1],['⬅',-1,0],['➡',1,0]].map(([l,a,b])=>`<button onclick="gdir(${a},${b})">${l}</button>`).join(' ')+' ':'')
- +(S.pick?'<b>Klik peta untuk memilih.</b> <button onclick="S.pick=null;ui()">Batal</button> ':'')+(S.phase=='end'&&!p.ai?'<button class="p" onclick="endTurn()">Akhiri giliran</button> ':'')+(S.phase=='base'&&!p.ai?'<b>Di Markas:</b> <button onclick="baseC(0)">Tetap (skip)</button> <button onclick="baseC(1)">Keluar</button> ':'')
- +X.map((x,i)=>`<button onclick="reqX(XF[${i}])">🔁 ${nm(x.i)} ${x.f.name}→${x.t.name}</button>`).join(' ')+' '}
+ return (S.ask?'<b>'+(S.ask.f===p?S.ask.t:S.ask.f).name+', setuju '+nm(S.ask.i)+' '+S.ask.f.name+'→'+S.ask.t.name+'?</b> <button type="button" onclick="doX(S.ask)">Ya</button> <button type="button" onclick="S.ask=null;ui()">Tidak</button> ':'')
+ +(S.bpick?'<b>🍰 '+S.bpick.name+' pilih Buff Kue:</b> '+BN.map((t,i)=>!(BUFFS[S.bpick.role]||[]).includes(i+1)?'':'<button type="button" onclick="setBuff('+(i+1)+')">'+(i+1)+'. '+t+'</button>').join(' ')+' ':'')
+ +(S.phase=='soul'&&!p.ai?'<b>Roh '+p.name+':</b> <button type="button" onclick="soulChoice(0)">Kembali ke tubuh</button> <button type="button" onclick="soulChoice(1)">Tetap merasuki</button> ':'')
+ +(S.phase=='cpick'?'<b>Pilih target kendali:</b> '+S.cpick.list.map(t=>'<button type="button" onclick="pickCtl(S.cpick.by,S.P['+t.id+'])">'+t.name+'</button>').join(' ')+' ':'')+(S.phase=='grp'?'<b>Arahkan Feline ('+S.grp.n+' langkah):</b> '+[['⬆',0,-1],['⬇',0,1],['⬅',-1,0],['➡',1,0]].map(([l,a,b])=>'<button type="button" onclick="gdir('+a+','+b+')">'+l+'</button>').join(' ')+' ':'')
+ +(S.pick?'<b>Klik peta untuk memilih.</b> <button type="button" onclick="S.pick=null;ui()">Batal</button> ':'')+(S.phase=='end'&&!p.ai?'<button type="button" class="p" onclick="endTurn()">Akhiri giliran</button> ':'')+(S.phase=='base'&&!p.ai?'<b>Di Markas:</b> <button type="button" onclick="baseC(0)">Tetap (skip)</button> <button type="button" onclick="baseC(1)">Keluar</button> ':'')
+ +X.map((x,i)=>'<button type="button" onclick="reqX(XF['+i+'])">🔁 '+nm(x.i)+' '+x.f.name+'→'+x.t.name+'</button>').join(' ')+' '}
 function stall(k){const p=cp();if(S.phase!='stall')return;S.phase='move';
  if(k<2){p.stall--;S.bonus=false;S.steps=k;log(p.name+(k?' jalan 1 langkah':' diam')+' (stalling sisa '+p.stall+')');if(!k)return endTurn()}
  if(!legal(p).length){log(p.name+' buntu, sisa langkah hangus.');return endTurn()}
@@ -854,12 +856,12 @@ function aiMove(p){const L=legal(p);if(!L.length)return null;
 function drive(){if(window.MIRROR){ui();draw();return}if(S&&S.pend&&S.pend.length&&!S.ctl&&!S.over){procPend();return}clearTimeout(timer);ui();draw();if(!S||S.over)return;const p=actor();
  if(p.ai)timer=setTimeout(()=>{if(S.phase=='roll'){const a=acts(p)[0];if(a){runAb(a);return}doRoll()}else if(S.phase=='ctl'){const c=S.ctl,t=c.t,g=c.goal||c.by,fr=c.flee||g,D=bfs([[fr.x,fr.y]],t),sg=c.flee?-1:1,L=legal(t).sort((a,b)=>sg*(D[a.y][a.x]-D[b.y][b.x]));L[0]?step(t,L[0].x,L[0].y):endCtl()}else if(S.phase=='end'){const a=acts(p)[0];if(a)runAb(a);else endTurn()}else{const tp=acts(p).find(a=>a.tp||/Vacuum|Lasso|Telan|Pindahkan|Duel|Bangkitkan|Tembak/.test(a.label));if(tp){runAb(tp);return}const m=aiMove(p);m?step(p,m.x,m.y):endTurn()}},S.phase=='roll'?500:260)}
 function ui(){if(!S)return;if(window.HOSTING)bcast();const p=cp();
- $('turn').innerHTML=S.over?`<b>🏆 ${S.over} menang dalam ${S.round} ronde! · Kue tersetor ${S.delivered}/${S.need}</b>`:`Ronde ${S.round} · Giliran <span class="tag" style="background:${p.col}">${p.name}</span> ${p.ai?'(AI)':'(Manusia)'}`;
+ $('turn').innerHTML=S.over?'<b>🏆 '+S.over+' menang dalam '+S.round+' ronde! · Kue tersetor '+S.delivered+'/'+S.need+'</b>':'Ronde '+S.round+' · Giliran <span class="tag" style="background:'+p.col+'">'+p.name+'</span> '+(p.ai?'(AI)':'(Manusia)');
  $('roll').disabled=!!S.over||p.ai||!mine()||S.phase!='roll';$('dice').textContent=S.roll||'–';
  $('steps').textContent=S.phase=='move'?'sisa '+S.steps+' langkah':S.phase=='ctl'?'🎮 '+S.ctl.by.name+' mengendalikan '+S.ctl.t.name+': sisa '+S.steps+' langkah':'';
  const A=!S.over&&!p.ai&&mine()&&['roll','move','end','base'].includes(S.phase)?acts(p):[];window.AB=A;$('st').innerHTML=statusH();{const v=S.P[S.view]||p;$('rc').hidden=false;$('rc').innerHTML='<b>🃏 '+v.name+' · '+(v.role||'—')+'</b><br>'+descH(INFO[v.role]||'Tanpa kemampuan peran.',0)+(BLS[v.role]?'<br><span style="color:'+(v.buff?'#1a9850':'#888')+'"><b>[Blessing'+(v.buff?' AKTIF':'')+']</b> '+BLS[v.role]+'</span>':'')+(TM[v.role]?'<br><i>⏱ '+TM[v.role]+'</i>':'')+(v.role=='Engineer'&&S.off.length?'<br>🔧 Jebakan nonaktif: kolom/baris '+S.off.join(' | '):'')+(v.buff?'<br>🍰 Blessing: <b style="color:#1a9850">'+(v.bp?'aktif (permanen)':'aktif (selama membawa Kue)')+'</b>':'')+(S.bans?'<br>🚫 <b>Ban:</b> Rodent: '+(S.bans.R.join(', ')||'-')+' · Feline: '+(S.bans.F.join(', ')||'-'):'')+'<br><small>CD: '+v.cd+(v.team=='R'?' · Stalling: '+v.stall:'')+'</small>'}
- $('abs').innerHTML=!mine()?'<small>Menunggu giliran pemain lain…</small>':xh(p)+(S.phase=='stall'&&!p.ai?'<b>Stalling:</b> <button onclick="stall(0)">Diam</button> <button onclick="stall(1)">1 langkah</button> <button onclick="stall(2)">Jalan '+S.roll+'</button> ('+p.stall+' sisa)':'')+A.map((a,i)=>`<button onclick="runAb(AB[${i}])">${a.label}</button>`).join(' ');
- $('items').innerHTML=S.P.map(q=>`<span class="tag" style="background:${q.col};margin:2px;cursor:pointer" onclick="S.view=${q.id};ui()">${q.name}${q.role&&q.role!='—'?'·'+q.role:''}${q.pg?' 💤':''}${q.stun?' ⚡':''}${q.cake?' 🍰':''}${q.key?' 🔑':''}${q.inb?' 🏠':''}</span>`).join('')}
+ $('abs').innerHTML=!mine()?'<small>Menunggu giliran pemain lain…</small>':xh(p)+(S.phase=='stall'&&!p.ai?'<b>Stalling:</b> <button type="button" onclick="stall(0)">Diam</button> <button type="button" onclick="stall(1)">1 langkah</button> <button type="button" onclick="stall(2)">Jalan '+S.roll+'</button> ('+p.stall+' sisa)':'')+A.map((a,i)=>'<button type="button" onclick="runAb(AB['+i+'])">'+a.label+'</button>').join(' ');
+ $('items').innerHTML=S.P.map(q=>'<span class="tag" style="background:'+q.col+';margin:2px;cursor:pointer" onclick="S.view='+q.id+';ui()">'+q.name+(q.role&&q.role!='—'?'·'+q.role:'')+(q.pg?' 💤':'')+(q.stun?' ⚡':'')+(q.cake?' 🍰':'')+(q.key?' 🔑':'')+(q.inb?' 🏠':'')+'</span>').join('')}
 cv.onclick=e=>{if(window.MIRROR){if(S&&mine()){const[x,y]=cell(e);sendCmd({t:'click',x,y})}return}if(!S||S.over)return;const p=actor();if(p.ai||!mine())return;if(S.pick){pickClick(e);return}if(S.phase!='move'&&S.phase!='ctl')return;
  const r=cv.getBoundingClientRect(),x=Math.floor((e.clientX-r.left)/r.width*N),y=Math.floor((e.clientY-r.top)/r.height*N);
  {const q=S.ctl?S.ctl.t:p;if(legal(q).some(m=>m.x==x&&m.y==y))step(q,x,y)}};
