@@ -1,77 +1,5 @@
-<!DOCTYPE html>
-<html lang="id"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Rodent vs Feline – Prototype (2.2)</title>
-<style>
-:root{box-sizing:border-box;--bg:#faf7f0;--fg:#2a2118;--card:#fff;--bd:#d9cfbf;--ac:#c0392b;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1c1814;--fg:#eee6d8;--card:#2a241d;--bd:#4a4034;color-scheme:dark}}
-:root[data-theme="dark"]{--bg:#1c1814;--fg:#eee6d8;--card:#2a241d;--bd:#4a4034;color-scheme:dark}
-html,body{margin:0}body{background:var(--bg);color:var(--fg);font:15px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;padding:12px}
-h1{font-size:20px;margin:0 0 8px}
-#wrap{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start}
-#cv{width:100%;max-width:700px;height:auto;border:1px solid var(--bd);border-radius:6px;background:#deb887}
-#side{flex:1;min-width:260px;max-width:420px}
-.card{background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:10px;margin-bottom:10px}
-button,select,input{font:inherit;padding:6px 12px;border-radius:6px;border:1px solid var(--bd);background:var(--card);color:var(--fg)}
-button.p{background:var(--ac);color:#fff;border-color:var(--ac)}button:disabled{opacity:.4}
-.row{display:flex;gap:8px;align-items:center;margin:4px 0}.row b{width:95px}
-#log{font-size:13px;max-height:200px;overflow:auto}#log div{padding:1px 0;border-bottom:1px dashed var(--bd)}
-#dice{font-size:34px;font-weight:700}
-.tag{display:inline-block;padding:1px 7px;border-radius:10px;color:#fff;font-size:12px}
-</style></head><body>
-<h1>🐭 Rodent vs Feline <small style="font-weight:400">– prototype Fast Mode (tanpa kemampuan peran)</small></h1>
-<div id="wrap">
-<canvas id="cv" width="700" height="700"></canvas>
-<div id="side">
- <div class="card" id="menu">
-  <div style="font-size:34px;text-align:center">🐭 ⚔️ 🐱</div>
-  <h2 style="text-align:center;margin:4px">Rodent vs Feline</h2>
-  <p style="text-align:center;font-size:13px;margin:4px">Pilih mode permainan</p>
-  <div class="row"><b>Nickname</b><input id="nickMenu" maxlength="16" placeholder="Nama panggilan kamu…" style="flex:1" oninput="syncNick(this.value)"></div>
-  <div class="row"><button type="button" class="p" style="flex:1" onclick="pickMode('normal')">⚔️ Normal Mode (default)</button></div>
-  <div class="row"><button type="button" style="flex:1" onclick="pickMode('fast')">🐭 Fast Mode (tanpa kemampuan)</button></div>
-  <div class="row"><button type="button" style="flex:1" onclick="pickMode('draft')">🎯 Draft Pick (pilih + ban)</button></div>
-  <div class="row"><button type="button" style="flex:1" onclick="showNet()">🌐 Online (host / gabung)</button></div>
-  <div class="row"><label><input type="checkbox" id="snd" checked> Suara</label></div>
- </div>
-
- <div class="card" id="setup" hidden>
-  <div class="row"><b>Mode</b><select id="modeSel" onchange="setSessionMode(this.value)"><option value="normal">⚔️ Normal Mode</option><option value="fast">🐭 Fast Mode</option><option value="draft">🎯 Draft Pick</option></select></div>
-  <div class="row"><b>Peta</b><select id="map" onchange="setMap(+this.value);pushLobbyConfig()"><option value="0">Rumah &amp; Halaman</option><option value="1">Taman Melingkar</option></select></div>
-  <div class="row"><b>Jumlah pemain</b><select id="n" onchange="roster();pushLobbyConfig()"></select></div>
-  <div id="roster"></div>
-  <details><summary>Lihat kartu peran</summary><div id="cards" style="font-size:13px;max-height:260px;overflow:auto"></div></details>
-  <div class="row"><button type="button" class="p" id="start">Mulai</button><button type="button" onclick="fullResetToMenu()">Kembali</button></div>
-  <small>Pilih slot <b>Online</b> untuk pemain yang bergabung lewat room Firebase. Di mode Normal/Fast, pemain online bisa memilih peran sendiri sebelum dimulai.</small>
- </div>
-
- <div class="card" id="net" hidden>
-  <b>🌐 Main Online (Firebase)</b>
-  <div style="font-size:13px;margin:4px 0">Atur nickname dulu, lalu buat room (jadi host) atau gabung memakai kode room.</div>
-  <div class="row"><b>Nickname</b><input id="nnick" maxlength="16" placeholder="Nama panggilan kamu…" style="flex:1" oninput="syncNick(this.value)"></div>
-  <div class="row"><button type="button" class="p" onclick="netHost()">Buat room (jadi host)</button></div>
-  <div class="row"><input id="ncode" placeholder="kode room" size="8"><button type="button" onclick="netJoin()">Gabung</button></div>
-  <div id="nst" style="font-size:13px;margin-top:6px"></div>
-  <div id="nst2" style="font-size:13px"></div>
-  <div id="peerRoleBox" style="font-size:13px;margin-top:6px"></div>
-  <div class="row"><button type="button" onclick="fullResetToMenu()">Kembali</button></div>
- </div>
-
- <div class="card" id="draft" hidden></div>
- <div class="card" id="game" hidden>
-  <div id="turn"></div>
-  <div class="row"><button type="button" class="p" id="roll">🎲 Lempar dadu</button><span id="dice">–</span><span id="steps"></span></div>
-  <div id="items"></div>
-  <div id="st" style="font-size:13px;margin:4px 0"></div>
-  <div id="abs" class="row" style="flex-wrap:wrap"></div>
-  <div class="row"><button type="button" id="reset">Ulang</button><button type="button" onclick="fullResetToMenu()">Menu</button></div>
- </div>
- <div class="card" id="rc" style="font-size:13px" hidden></div>
- <div class="card" id="chatc" hidden><b>💬 Chat (semua pemain)</b><div id="chatlog" style="max-height:120px;overflow:auto;font-size:13px;margin:4px 0"></div><div class="row"><input id="chatin" maxlength="200" style="flex:1" placeholder="ketik pesan…" onkeydown="if(event.key=='Enter')chatSend()"><button type="button" onclick="chatSend()">Kirim</button></div></div>
- <div class="card"><b>Log</b><div id="log"></div></div>
- <div class="card" style="font-size:13px">Klik kotak kuning di sebelah bidakmu untuk melangkah. Terowongan abu-abu ✖ = ditutup (Maid), biru = dikunci (Hacker); cincin emas pada bidak = target kemampuan; area berwarna di peta = jangkauan kemampuanmu. 🪤 jebakan · 🍰 kue · 🔑 kunci · 🚪 pintu · cokelat = terowongan (khusus Rodent) · merah = Markas Rodent · biru = Markas Feline.</div>
-</div></div>
 <script>
+var ONLINE=0,DRF=0,CNAME='Host';
 let G=["#########################","##.....................##","##.######T###.###T####.##","##.######T###.###T####.##","##.TTTT#...............##","##.###T#.############.#T#","##.......#..............#","##.#.#T#.#.##.###T###.#.#","#..#.#T#.#.##.###T###.#.#","##.#.#T#.#.##.###T###.#.#","##.#.#T#.#.F#.........#.#","##.#.....#.##.#T#.###.#.#","##.##.##.#.##.#T#.TTT...#","##.##.##.#.##.#T#.TTT...#","##.##.##.#............#.#","##....##.##.##.#.#.#.##.#","##T#.###.##.#..#.#.#..#.#","##T#........#.#.....#...#","##T#.#T####.#.#.#R#.#.###","##TT.TTT###.#.........###","####.##T###.#############","##TT................#####","##T#T###T##.##.#.##.#####","##TTT###TTT.........#####","#########################"];
 let TR=[[2,1],[8,4],[10,6],[8,11],[4,15],[16,15],[18,14],[19,4],[11,21],[23,17]],CK=[[1,8],[19,22]],KY=[[23,5],[14,22]],DR=[[21,5],[11,15]];
 const N=25,CS=28,FORM={3:[2,1],4:[3,1],5:[3,2],6:[4,2],7:[4,3],8:[5,3]};
@@ -374,7 +302,7 @@ function statusH(){return S.P.map(q=>{const s=[];if(q.inb)s.push('🏠 di Markas
 const BUFFS={Thief:[3],Survivor:[3],Wrestler:[1,3,5],Sheriff:[1,2,3,5],Engineer:[2],Teleporter:[1,4],Cleric:[1,2,4],Whisperer:[1,4],Knight:[1,3,5],Guardian:[1,2,3],Hacker:[2,3],Rider:[2],Soulmancer:[4],Sweetheart:[1,4]};
 const BN=['+1 jarak kemampuan','+1 jumlah (penggunaan/target kemampuan berangka "1")','dadu kemampuan lebih mudah','CD −1 giliran','upgrade status (Stun→Super Stun→Pingsan)'],AIB={Thief:3,Survivor:3,Cleric:2,Wrestler:3,Sheriff:5,Knight:3,Whisperer:4,Guardian:3,Hacker:3,Teleporter:4,Engineer:2};
 function cakeOpen(){return S.delivered>=1||S.P.some(q=>q.team=='R'&&q.cake&&!q.pg)}
-function offerBuff(q){return;const L=BUFFS[q.role]||[];if(!L.length)return;if(q.ai||S.bpick){q.buff=L.includes(AIB[q.role])?AIB[q.role]:L[0];log('🍰 '+q.name+' memilih Buff Kue: '+BN[q.buff-1])}else S.bpick=q}
+function offerBuff(q){return}
 function setBuff(n){const q=S.bpick;if(!q)return;q.buff=n;S.bpick=null;log('🍰 '+q.name+' memilih Buff Kue: '+BN[n-1]);ui()}
 function inflict(t,p,lv){if(p.buff==5)lv++;if(lv>=3){t.pg=true;log('💥 '+t.name+' Pingsan!')}else t.stun=Math.max(t.stun,lv);if(t.gs)spit(t,p)}
 function uniq(){['R','F'].forEach(t=>{const s=[...document.querySelectorAll('.rl[data-t="'+t+'"]')],v=s.map(x=>x.value).filter(x=>x!='—');s.forEach(x=>[...x.options].forEach(o=>o.disabled=o.value!='—'&&o.value!=x.value&&v.includes(o.value)))})}
@@ -426,7 +354,7 @@ function soulBack(p){const q=p.sb;p.sb=null;p.pg=false;if(q){q.pg=true;q.ctl=nul
 function soulStay(p){return fdist()[p.y][p.x]>8}
 function soulChoice(k){const p=cp();if(S.phase!='soul')return;if(k==0){soulBack(p);S.phase='roll';S.first=true;S.used=false}else soulStart(p,p.sb);drive()}
 
-let DRF=0,DFT=null;
+var DFT=null;
 function draftSlotOwner(D,s){return s.w!==undefined?s.w:(s.tm=='R'?s.i-1:D.r+s.i-1)}
 function seatMatches(slotIdx){
   if(!ONLINE)return true;
@@ -546,7 +474,7 @@ function engTrap(p){const rs=[p,...S.P.filter(r=>r!==p&&r.team=='R'&&!r.pg&&!r.i
 function fTargets(p){const base=fTargetsOld(p);if(p.role=='Maid'){const ins=S.P.filter(r=>r.team=='R'&&!r.pg&&!r.inb&&!r.done&&ch(r.x,r.y)=='T');if(ins.length){const mo=[];ins.forEach(r=>tcomp(r.x,r.y).forEach(k=>{const[x,y]=k.split(',').map(Number);DIRS.forEach(([a,b])=>{if(ch(x+a,y+b)=='.')mo.push([x+a,y+b])})}));return[mo,...base]}}return base}
 
 window.HOSTING=0;window.MIRROR=0;
-let ONLINE=0,CODE='',SEQ=0,LASTN={},NLOBBY=[],NG=[],NG_MAP={},LAST_PEER_NAMES={},BT=null,BUSY=0,DIRTY=0,LASTS='',NV=0,MYSEAT='H',ACT=null;
+let CODE='',SEQ=0,LASTN={},NLOBBY=[],NG=[],NG_MAP={},LAST_PEER_NAMES={},BT=null,BUSY=0,DIRTY=0,LASTS='',NV=0,MYSEAT='H',ACT=null;
 let FB_APP=null,FB_DB=null,FB_API=null,FB_UNSUBS=[];
 const PEER_ID='p_'+Math.random().toString(36).slice(2,10);
 
@@ -787,7 +715,7 @@ function procPend(){const e=S.pend.shift();startCtl(e.by,e.t,e.n);Object.assign(
 function alarmNext(){while(S.alq.length){const f=S.P[S.alq.shift()];if(f&&!f.pg&&f.stun==0&&!f.done){const d=rnd(6);log('🚨 '+f.name+' bereaksi: lempar '+d);startCtl(f,f,d);S.ctl.goal=S.alT;S.ctl.al=1;return}}if(S.phase=='move')after(S.P[S.cur]);else drive()}
 function trapCD(x,y){return!!(S.tcd&&S.tcd[x+','+y]>S.round)}
 
-let CSEQ=0,LASTC={},CNAME='Host';
+let CSEQ=0,LASTC={};
 function chatAdd(u,t){const d=document.createElement('div');d.textContent=u+': '+t;$('chatlog').appendChild(d);$('chatlog').scrollTop=1e9}
 function chatSend(){
   const i=$('chatin'),t=i.value.trim().slice(0,200);
@@ -885,4 +813,3 @@ function draw(){ctx.clearRect(0,0,700,700);const col={'#':'#deb887','.':'#f5f5dc
   if(p.cake){ctx.font='11px sans-serif';ctx.fillText('🍰',cx+9,cy-9)}ctx.font='19px sans-serif'})}
 draw();
 </script>
-</body></html>
