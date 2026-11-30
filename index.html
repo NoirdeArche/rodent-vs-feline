@@ -73,8 +73,8 @@ button.p{background:var(--ac);color:#fff;border-color:var(--ac)}button:disabled{
 </div></div>
 <script>
 var ONLINE=0,DRF=0,CNAME='Host';
-let G=["#########################","##.....................##","##.######T###.###T####.##","##.######T###.###T####.##","##.TTTT#...............##","##.###T#.############.###","##.......#..............#","##.#.#T#.#.##.###T###.#.#","#..#.#T#.#.##.###T###.#.#","##.#.#T#.#.##.###T###.T.#","##.#.#T#.#.F#.........#.#","##.#.....#.##.#T#.###.#.#","##.##.##.#.##.#T#.TTT...#","##.##.##.#.##.#T#.###.#.#","##.##.##.#............#.#","##....##.##.##.#.#.#.##.#","##T#.###.##.#..#.#.#....#","##T#........#.#.....#.#T#","##T#.#T####.#.#.#R#.#.#T#","##TT.TTT###.#.........TT#","####.##T###.#############","##TT........TT.....######","##T#T###T##.##.#T#.######","##TTT###TTT........######","#########################"];
-let TR=[[2,1],[8,4],[10,6],[8,11],[4,15],[16,15],[18,14],[19,4],[11,21],[23,16]],CK=[[1,8],[17,21]],KY=[[23,6],[17,23]],DR=[[21,5],[11,15]];
+let G=["#########################","##.....................##","##.######T###.###T####.##","##.######T###.###T####.##","##.TTTT#...............##","##.###T#.############.#T#","##.......#..............#","##.#.#T#.#.##.###T###.#.#","#..#.#T#.#.##.###T###.#.#","##.#.#T#.#.##.###T###.#.#","##.#.#T#.#.F#.........#.#","##.#.....#.##.#T#.###.#.#","##.##.##.#.##.#T#.TTT...#","##.##.##.#.##.#T#.###.#.#","##.##.##.#............#.#","##....##.##.##.#.#.#.##.#","##T#.###.##.#..#.#.#..#.#","##T#........#.#.....#...#","##T#.#T####.#.#.#R#.#.###","##TT.TTT###.#.........###","####.##T###.#############","##TT................#####","##T#T###T##.##.#.##.#####","##TTT###TTT.........#####","#########################"];
+let TR=[[2,1],[8,4],[10,6],[8,11],[4,15],[16,15],[18,14],[19,4],[11,21],[23,17]],CK=[[1,8],[19,22]],KY=[[23,5],[14,22]],DR=[[21,5],[11,15]];
 const N=25,CS=28,FORM={3:[2,1],4:[3,1],5:[3,2],6:[4,2],7:[4,3],8:[5,3]};
 const RC=['#e63946','#f77f00','#d4a017','#b5179e','#e76f51'],FC=['#1d4ed8','#0891b2','#4338ca'];
 const $=i=>document.getElementById(i),cv=$('cv'),ctx=cv.getContext('2d');
@@ -301,27 +301,7 @@ function passable(p,x,y){const c=ch(x,y);if(c=='#')return false;if(c=='T')return
  const d=doorAt(x,y);if(d&&!d.o)return p.team=='R'&&p.key;return true}
 function legal(p){if(p.team=='F'&&tlocked(p.x,p.y))return[];const a=DIRS.map(([a,b])=>({x:p.x+a,y:p.y+b})).filter(m=>passable(p,m.x,m.y));
  const b=a.filter(m=>!(S.last&&m.x==S.last.x&&m.y==S.last.y));return b.length?b:a}
- function endTurn(){
-  const c0=S.P[S.cur];
-  if(c0&&c0.seal){
-    const d=rnd(6);
-    log('🔏 '+c0.name+' lempar dadu lepas segel: '+d);
-    if(d>=5){c0.seal=false;log('🔏 Segel '+c0.name+' lepas')}
-  }
-  if(S.ret!=null){S.cur=S.ret;S.ret=null;S.posTurn=0}
-  S.P.forEach(q=>{if(q.cargo)q.cargo=[]});
-  S._wcache={};S._bcache={};
-  let g=0,ok=false;
-  const maxG=Math.max(4,S.P.length*4);
-  do{
-    S.cur=(S.cur+1)%S.P.length;
-    if(S.cur==0&&S.started)S.round++;
-    S.started=1;
-    g++;
-    ok=startTurn();
-  }while(!ok&&g<maxG);
-  drive();
-}
+function endTurn(){const c0=S.P[S.cur];if(c0&&c0.seal){const d=rnd(6);log('🔏 '+c0.name+' lempar dadu lepas segel: '+d);if(d>=5){c0.seal=false;log('🔏 Segel '+c0.name+' lepas')}}if(S.ret!=null){S.cur=S.ret;S.ret=null;S.posTurn=0}S.P.forEach(q=>{if(q.cargo)q.cargo=[]});let g=0;do{S.cur=(S.cur+1)%S.P.length;if(S.cur==0&&S.started)S.round++;S.started=1;g++}while(!startTurn());drive()}
 function startTurn(){const p=cp();S.last=null;S.bonus=false;S.bonusUsed=false;S.cut=false;S.steps=0;S.phase='roll';
  bsync();if(p.sb&&!S.posTurn){if(p.ai){if(soulStay(p)){soulStart(p,p.sb);return true}soulBack(p)}else{S.phase='soul';S.first=false;S.view=S.cur;return true}}
  if(p.ctl&&!S.posTurn)return false;
@@ -446,57 +426,6 @@ function tcomp(x,y){const s=new Set([x+','+y]),q=[[x,y]];for(let i=0;i<q.length;
 function tlocked(x,y){return(S.tl||[]).some(t=>S.round<t.r&&t.s.has(x+','+y))}
 function hackable(p){return TR.filter(t=>!S.hk.some(h=>h.k==t.join()&&S.round<h.r))}
 function hkAI(p){const cs=S.cakes.filter(c=>!c.t).map(c=>[c.x,c.y]);return cs.length>0&&!p.key&&S.doors.some(d=>!d.o)&&bfs(cs,p)[p.y][p.x]>=1e9}
-(function () {
-  function hackerActive(p) {
-    return !!(p && p.role === 'Hacker' && !p.inb && (typeof ch !== 'function' || ch(p.x, p.y) !== 'R'));
-  }
-  window.hackerActive = hackerActive;
-
-  if (typeof acts === 'function') {
-    const _origActs = acts;
-    acts = function (p) {
-      if (p && p.role === 'Hacker' && !hackerActive(p)) {
-        if (typeof S !== 'undefined' && S && S.pick === 'hack') S.pick = null;
-        return _origActs.call(this, p).filter(a => !/Retas/i.test(a.label || ''));
-      }
-      return _origActs.call(this, p);
-    };
-  }
-
-  if (typeof pickClick === 'function') {
-    const _origPickClick = pickClick;
-    pickClick = function (e) {
-      const p = typeof cp === 'function' ? cp() : null;
-      if (typeof S !== 'undefined' && S && S.pick === 'hack' && !hackerActive(p)) {
-        S.pick = null;
-        if (typeof log === 'function') log('💻 Kemampuan Hacker OFF saat di Markas.');
-        if (typeof ui === 'function') ui();
-        return;
-      }
-      return _origPickClick.call(this, e);
-    };
-  }
-
-  if (typeof ptDraw === 'function') {
-    const _origPtDraw = ptDraw;
-    ptDraw = function () {
-      const p = typeof cp === 'function' ? cp() : null;
-      if (typeof S !== 'undefined' && S && S.pick === 'hack' && !hackerActive(p)) {
-        S.pick = null;
-        return;
-      }
-      return _origPtDraw.call(this);
-    };
-  }
-
-  if (typeof hkAI === 'function') {
-    const _origHkAI = hkAI;
-    hkAI = function (p) {
-      if (!hackerActive(p)) return false;
-      return _origHkAI.call(this, p);
-    };
-  }
-})();
 const OV={Cleric:[4,'s'],Sheriff:[4,'s'],Cowboy:[4,'s'],Hookmaster:[6,'s'],Sniper:[24,'s'],Knight:[5,'s'],Rangers:[6,'s'],Hypnotist:[10,'r'],Whisperer:[6,'r'],Arbiter:[6,'r']};
 function ovl(p){if(!S||p.ai||S.over||!['roll','move','end'].includes(S.phase))return;const o=OV[p.role];if(!o||p.pg||p.stun>0||p.seal||p.inb)return;const n=o[0]+(p.buff==1&&p.team=='R'?1:0);ctx.fillStyle=o[1]=='s'?'rgba(255,140,0,.2)':'rgba(0,120,255,.17)';
  if(o[1]=='s'){for(const[a,b]of DIRS)for(let i=1;i<=n;i++){const x=p.x+a*i,y=p.y+b*i,d=doorAt(x,y);if(ch(x,y)=='#'||d&&!d.o||p.team=='F'&&ch(x,y)=='T')break;ctx.fillRect(x*CS,y*CS,CS,CS)}}
@@ -931,48 +860,12 @@ function after(p){if(S.alarmPend&&!S.ctl){const r=S.alarmPend;S.alarmPend=null;S
 function bfs(src,p){const D=Array.from({length:N},()=>Array(N).fill(1e9)),q=[];
  src.forEach(([x,y])=>{D[y][x]=0;q.push([x,y])});
  for(let i=0;i<q.length;i++){const[x,y]=q[i];for(const[a,b]of DIRS){const nx=x+a,ny=y+b;if(D[ny]?.[nx]>D[y][x]+1&&passable(p,nx,ny)){D[ny][nx]=D[y][x]+1;q.push([nx,ny])}}}return D}
-  function aiMove(p){
-  const L=legal(p);
-  if(!L.length)return null;
-  const FDm=fdist();
-  const tlist=targets(p).slice(0,5);
-  for(const t of tlist){
-    if(!t||!t.length)continue;
-    const D=(p.team=='R'?wmapCached:bfsCached)(t,p);
-    if(D[p.y][p.x]>=1e9)continue;
-    const sc=L.map(m=>[
-      D[m.y][m.x]+(S.roll>=5?.5:1)*(p.team=='R'?(FDm[m.y][m.x]<=3?(p.cake?200:80):FDm[m.y][m.x]<=9?(10-FDm[m.y][m.x])*(p.cake?10:5):0):0)+Math.random()*.5,
-      m
-    ]).sort((a,b)=>a[0]-b[0]);
-    if(sc[0][0]<1e8)return sc[0][1];
-  }
-  return L[rnd(L.length)-1];
-}
-function _srcKey(src){return src.map(a=>a[0]+','+a[1]).sort().join(';')}
-function bfsCached(src,p){
-  S._bcache=S._bcache||{};
-  const k=p.team+'|'+p.role+'|'+(p.key?1:0)+'|'+(p.cake?1:0)+'|'+_srcKey(src)+'|'+(S.patch?S.patch.size:0)+'|'+S.doors.map(d=>d.o?1:0).join('');
-  if(S._bcache[k])return S._bcache[k];
-  return S._bcache[k]=bfs(src,p);
-}
-function wmapCached(src,p){
-  S._wcache=S._wcache||{};
-  const FD=fdist();
-  const k=p.team+'|'+p.role+'|'+(p.key?1:0)+'|'+(p.cake?1:0)+'|'+_srcKey(src)+'|'+p.x+','+p.y+'|'+(S._fk||'');
-  if(S._wcache[k])return S._wcache[k];
-  const D=Array.from({length:N},()=>Array(N).fill(1e9)),q=[];
-  src.forEach(([x,y])=>{D[y][x]=0;q.push([x,y])});
-  for(let qi=0;qi<q.length;qi++){
-    const[x,y]=q[qi];
-    for(const[a,b]of DIRS){
-      const X=x+a,Y=y+b;
-      if(!passable(p,X,Y))continue;
-      const f=FD[Y][X],c=1+(f<=2?40:f<=5?12:f<=8?3:0);
-      if(D[y][x]+c<D[Y][X]){D[Y][X]=D[y][x]+c;q.push([X,Y])}
-    }
-  }
-  return S._wcache[k]=D;
-}
+function aiMove(p){const L=legal(p);if(!L.length)return null;
+ const FDm=fdist();
+ for(const t of targets(p)){if(!t.length)continue;const D=(p.team=='R'?wmap:bfs)(t,p);if(D[p.y][p.x]>=1e9)continue;
+  const sc=L.map(m=>[D[m.y][m.x]+(S.roll>=5?.5:1)*(p.team=='R'?(FDm[m.y][m.x]<=3?(p.cake?200:80):FDm[m.y][m.x]<=9?(10-FDm[m.y][m.x])*(p.cake?10:5):0):0)+Math.random()*.5,m]).sort((a,b)=>a[0]-b[0]);
+  if(sc[0][0]<1e8)return sc[0][1]}
+ return L[rnd(L.length)-1]}
 function drive(){if(window.MIRROR){ui();draw();return}if(S&&S.pend&&S.pend.length&&!S.ctl&&!S.over){procPend();return}clearTimeout(timer);ui();draw();if(!S||S.over)return;const p=actor();
  if(p.ai)timer=setTimeout(()=>{if(S.phase=='roll'){const a=acts(p)[0];if(a){runAb(a);return}doRoll()}else if(S.phase=='ctl'){const c=S.ctl,t=c.t,g=c.goal||c.by,fr=c.flee||g,D=bfs([[fr.x,fr.y]],t),sg=c.flee?-1:1,L=legal(t).sort((a,b)=>sg*(D[a.y][a.x]-D[b.y][b.x]));L[0]?step(t,L[0].x,L[0].y):endCtl()}else if(S.phase=='end'){const a=acts(p)[0];if(a)runAb(a);else endTurn()}else{const tp=acts(p).find(a=>a.tp||/Vacuum|Lasso|Telan|Pindahkan|Duel|Bangkitkan|Tembak/.test(a.label));if(tp){runAb(tp);return}const m=aiMove(p);m?step(p,m.x,m.y):endTurn()}},S.phase=='roll'?500:260)}
 function ui(){if(!S)return;if(window.HOSTING)bcast();const p=cp();
