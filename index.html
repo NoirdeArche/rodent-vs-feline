@@ -161,12 +161,24 @@ for(let i=3;i<=8;i++)$('n').add(new Option(i+' pemain ('+FORM[i][0]+' Rodent vs 
 let PEER_ROLE_PICKS={};
 
 function roster(){
+  const prevAi=[...document.querySelectorAll('.ai')].map(s=>s.value);
+  const prevRl=[...document.querySelectorAll('.rl')].map(s=>s.value);
   const n=+$('n').value,[r,f]=FORM[n];let h='';
   for(let i=0;i<n;i++){
     const t=i<r?'Rodent '+(i+1):'Feline '+(i-r+1);
     const rl=ROLES[i<r?'R':'F'],k=(i<r?i:i-r)%rl.length+1;
+    const aiVal=prevAi[i]!==undefined?prevAi[i]:(i>0?'1':'0');
+    const rlVal=prevRl[i]!==undefined?prevRl[i]:(MODE=='fast'?'—':rl[k-1]);
     const roleDisabled=(ONLINE&&MODE=='draft')?' disabled':'';
-    h+='<div class="row"><b>'+t+'</b><select class="ai" onchange="roster();pushLobbyConfig()"><option value="0">Manusia</option><option value="1"'+(i>0?' selected':'')+'>AI</option><option value="2">Online</option></select><select class="rl" data-t="'+(i<r?'R':'F')+'" onchange="uniq();pushLobbyConfig()"'+roleDisabled+'>'+['—',...rl].map((x,j)=>'<option'+(j==(MODE=='fast'?0:k)?' selected':'')+'>'+x+'</option>').join('')+'</select></div>';
+    h+='<div class="row"><b>'+t+'</b>'
+      +'<select class="ai" onchange="roster();pushLobbyConfig()">'
+      +'<option value="0"'+(aiVal=='0'?' selected':'')+'>Manusia</option>'
+      +'<option value="1"'+(aiVal=='1'?' selected':'')+'>AI</option>'
+      +'<option value="2"'+(aiVal=='2'?' selected':'')+'>Online</option>'
+      +'</select>'
+      +'<select class="rl" data-t="'+(i<r?'R':'F')+'" onchange="uniq();pushLobbyConfig()"'+roleDisabled+'>'
+      +['—',...rl].map(x=>'<option'+(x==rlVal?' selected':'')+'>'+x+'</option>').join('')
+      +'</select></div>';
   }
   $('roster').innerHTML=h;
   applyPeerRolePicksToRoster();
