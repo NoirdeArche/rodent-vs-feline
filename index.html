@@ -1,3 +1,76 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Rodent vs Feline – Prototype (2.2)</title>
+<style>
+:root{box-sizing:border-box;--bg:#faf7f0;--fg:#2a2118;--card:#fff;--bd:#d9cfbf;--ac:#c0392b;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1c1814;--fg:#eee6d8;--card:#2a241d;--bd:#4a4034;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#1c1814;--fg:#eee6d8;--card:#2a241d;--bd:#4a4034;color-scheme:dark}
+html,body{margin:0}body{background:var(--bg);color:var(--fg);font:15px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;padding:12px}
+h1{font-size:20px;margin:0 0 8px}
+#wrap{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start}
+#cv{width:100%;max-width:700px;height:auto;border:1px solid var(--bd);border-radius:6px;background:#deb887}
+#side{flex:1;min-width:260px;max-width:420px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:10px;margin-bottom:10px}
+button,select,input{font:inherit;padding:6px 12px;border-radius:6px;border:1px solid var(--bd);background:var(--card);color:var(--fg)}
+button.p{background:var(--ac);color:#fff;border-color:var(--ac)}button:disabled{opacity:.4}
+.row{display:flex;gap:8px;align-items:center;margin:4px 0}.row b{width:95px}
+#log{font-size:13px;max-height:200px;overflow:auto}#log div{padding:1px 0;border-bottom:1px dashed var(--bd)}
+#dice{font-size:34px;font-weight:700}
+.tag{display:inline-block;padding:1px 7px;border-radius:10px;color:#fff;font-size:12px}
+</style></head><body>
+<h1>🐭 Rodent vs Feline <small style="font-weight:400">– prototype Fast Mode (tanpa kemampuan peran)</small></h1>
+<div id="wrap">
+<canvas id="cv" width="700" height="700"></canvas>
+<div id="side">
+ <div class="card" id="menu">
+  <div style="font-size:34px;text-align:center">🐭 ⚔️ 🐱</div>
+  <h2 style="text-align:center;margin:4px">Rodent vs Feline</h2>
+  <p style="text-align:center;font-size:13px;margin:4px">Pilih mode permainan</p>
+  <div class="row"><b>Nickname</b><input id="nickMenu" maxlength="16" placeholder="Nama panggilan kamu…" style="flex:1" oninput="syncNick(this.value)"></div>
+  <div class="row"><button type="button" class="p" style="flex:1" onclick="pickMode('normal')">⚔️ Normal Mode (default)</button></div>
+  <div class="row"><button type="button" style="flex:1" onclick="pickMode('fast')">🐭 Fast Mode (tanpa kemampuan)</button></div>
+  <div class="row"><button type="button" style="flex:1" onclick="pickMode('draft')">🎯 Draft Pick (pilih + ban)</button></div>
+  <div class="row"><button type="button" style="flex:1" onclick="showNet()">🌐 Online (host / gabung)</button></div>
+  <div class="row"><label><input type="checkbox" id="snd" checked> Suara</label></div>
+ </div>
+
+ <div class="card" id="setup" hidden>
+  <div class="row"><b>Mode</b><select id="modeSel" onchange="setSessionMode(this.value)"><option value="normal">⚔️ Normal Mode</option><option value="fast">🐭 Fast Mode</option><option value="draft">🎯 Draft Pick</option></select></div>
+  <div class="row"><b>Peta</b><select id="map" onchange="setMap(+this.value);pushLobbyConfig()"><option value="0">Rumah &amp; Halaman</option><option value="1">Taman Melingkar</option></select></div>
+  <div class="row"><b>Jumlah pemain</b><select id="n" onchange="roster();pushLobbyConfig()"></select></div>
+  <div id="roster"></div>
+  <details><summary>Lihat kartu peran</summary><div id="cards" style="font-size:13px;max-height:260px;overflow:auto"></div></details>
+  <div class="row"><button type="button" class="p" id="start">Mulai</button><button type="button" onclick="fullResetToMenu()">Kembali</button></div>
+  <small>Pilih slot <b>Online</b> untuk pemain yang bergabung lewat room Firebase. Di mode Normal/Fast, pemain online bisa memilih peran sendiri sebelum dimulai.</small>
+ </div>
+
+ <div class="card" id="net" hidden>
+  <b>🌐 Main Online (Firebase)</b>
+  <div style="font-size:13px;margin:4px 0">Atur nickname dulu, lalu buat room (jadi host) atau gabung memakai kode room.</div>
+  <div class="row"><b>Nickname</b><input id="nnick" maxlength="16" placeholder="Nama panggilan kamu…" style="flex:1" oninput="syncNick(this.value)"></div>
+  <div class="row"><button type="button" class="p" onclick="netHost()">Buat room (jadi host)</button></div>
+  <div class="row"><input id="ncode" placeholder="kode room" size="8"><button type="button" onclick="netJoin()">Gabung</button></div>
+  <div id="nst" style="font-size:13px;margin-top:6px"></div>
+  <div id="nst2" style="font-size:13px"></div>
+  <div id="peerRoleBox" style="font-size:13px;margin-top:6px"></div>
+  <div class="row"><button type="button" onclick="fullResetToMenu()">Kembali</button></div>
+ </div>
+
+ <div class="card" id="draft" hidden></div>
+ <div class="card" id="game" hidden>
+  <div id="turn"></div>
+  <div class="row"><button type="button" class="p" id="roll">🎲 Lempar dadu</button><span id="dice">–</span><span id="steps"></span></div>
+  <div id="items"></div>
+  <div id="st" style="font-size:13px;margin:4px 0"></div>
+  <div id="abs" class="row" style="flex-wrap:wrap"></div>
+  <div class="row"><button type="button" id="reset">Ulang</button><button type="button" onclick="fullResetToMenu()">Menu</button></div>
+ </div>
+ <div class="card" id="rc" style="font-size:13px" hidden></div>
+ <div class="card" id="chatc" hidden><b>💬 Chat (semua pemain)</b><div id="chatlog" style="max-height:120px;overflow:auto;font-size:13px;margin:4px 0"></div><div class="row"><input id="chatin" maxlength="200" style="flex:1" placeholder="ketik pesan…" onkeydown="if(event.key=='Enter')chatSend()"><button type="button" onclick="chatSend()">Kirim</button></div></div>
+ <div class="card"><b>Log</b><div id="log"></div></div>
+ <div class="card" style="font-size:13px">Klik kotak kuning di sebelah bidakmu untuk melangkah. Terowongan abu-abu ✖ = ditutup (Maid), biru = dikunci (Hacker); cincin emas pada bidak = target kemampuan; area berwarna di peta = jangkauan kemampuanmu. 🪤 jebakan · 🍰 kue · 🔑 kunci · 🚪 pintu · cokelat = terowongan (khusus Rodent) · merah = Markas Rodent · biru = Markas Feline.</div>
+</div></div>
 <script>
 var ONLINE=0,DRF=0,CNAME='Host';
 let G=["#########################","##.....................##","##.######T###.###T####.##","##.######T###.###T####.##","##.TTTT#...............##","##.###T#.############.#T#","##.......#..............#","##.#.#T#.#.##.###T###.#.#","#..#.#T#.#.##.###T###.#.#","##.#.#T#.#.##.###T###.#.#","##.#.#T#.#.F#.........#.#","##.#.....#.##.#T#.###.#.#","##.##.##.#.##.#T#.TTT...#","##.##.##.#.##.#T#.TTT...#","##.##.##.#............#.#","##....##.##.##.#.#.#.##.#","##T#.###.##.#..#.#.#..#.#","##T#........#.#.....#...#","##T#.#T####.#.#.#R#.#.###","##TT.TTT###.#.........###","####.##T###.#############","##TT................#####","##T#T###T##.##.#.##.#####","##TTT###TTT.........#####","#########################"];
@@ -813,3 +886,4 @@ function draw(){ctx.clearRect(0,0,700,700);const col={'#':'#deb887','.':'#f5f5dc
   if(p.cake){ctx.font='11px sans-serif';ctx.fillText('🍰',cx+9,cy-9)}ctx.font='19px sans-serif'})}
 draw();
 </script>
+</body></html>
