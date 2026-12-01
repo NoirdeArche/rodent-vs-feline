@@ -809,35 +809,24 @@ function ptDraw(){if(!S||S.cur<0)return;const k=S.pick,p=cp();if(!k)ovl(p);if(k=
 function pickup(p){S.keys.forEach(k=>{if(!k.t&&k.x==p.x&&k.y==p.y&&!p.key){k.t=true;k.o=p;p.key=true;log('🔑 '+p.name+' mengambil Kunci.')}});S.cakes.forEach(k=>{if(!k.t&&k.x==p.x&&k.y==p.y&&!p.cake){k.t=true;k.o=p;p.cake=true;log('🍰 '+p.name+' mengambil Kue.');if(!p.buff&&MODE!='fast')offerBuff(p)}});S.P.forEach(o=>{if(o!==p&&o.team=='R'&&o.pg&&!o.done&&o.x==p.x&&o.y==p.y){o.pg=false;log('💚 '+p.name+' menyelamatkan '+o.name)}})}
 function tpGood(p,c){
   const FD=threatDist();
-  if((FD[c[1]]?.[c[0]]??0)<3)return false;
+  if((FD[c[1]]?.[c[0]]??0)<2)return false;
   const availCakes=S.cakes.filter(k=>!k.t).map(k=>[k.x,k.y]);
   if(!p.cake&&availCakes.length){
     const DcFromP=bfs(availCakes,p)[p.y]?.[p.x]??1e9;
     const DcFromC=bfs(availCakes,{x:c[0],y:c[1]})[c[1]]?.[c[0]]??1e9;
-    if(DcFromC<1e8&&(DcFromC<=2||DcFromC<DcFromP-1))return true;
+    if(DcFromC<1e8&&DcFromC<DcFromP)return true;
   }
   for(const t of targets(p)){
     if(!t.length)continue;
     const D=bfs(t,p);
     const D2=bfs(t,{x:c[0],y:c[1]});
-    if(D[p.y]?.[p.x]<1e9||D2[c[1]]?.[c[0]]<1e9){
-      return (D2[c[1]]?.[c[0]]??1e9)<(D[p.y]?.[p.x]??1e9);
+    const dNow=D[p.y]?.[p.x]??1e9;
+    const dNext=D2[c[1]]?.[c[0]]??1e9;
+    if(dNow<1e8||dNext<1e8){
+      return dNext<dNow;
     }
   }
   return false;
-}
-
-function nearestAdjOkCell(tx,ty,fromPt){
-  const cand=[];
-  DIRS.forEach(([a,b])=>{
-    const nx=tx+a,ny=ty+b;
-    if(okCell(nx,ny))cand.push([nx,ny]);
-  });
-  if(!cand.length)return null;
-  if(!fromPt)return cand[0];
-  const D=dmap(fromPt,12,true);
-  cand.sort((a,b)=>D[a[1]][a[0]]-D[b[1]][b[0]]);
-  return cand[0];
 }
 
 function aiPortal(p){
@@ -861,30 +850,30 @@ function aiPortal(p){
     const DcCake=bfs(availCakes,p);
     let bestCakeP2=null,bestDist=1e9;
     for(let y=0;y<N;y++)for(let x=0;x<N;x++){
-      if(B[y][x]>0&&B[y][x]<=n&&DcCake[y][x]<1e9&&okCell(x,y)&&(FD[y]?.[x]??0)>=3){
+      if(B[y][x]>0&&B[y][x]<=n&&DcCake[y][x]<1e8&&okCell(x,y)&&(FD[y]?.[x]??0)>=2){
         if(DcCake[y][x]<bestDist){bestDist=DcCake[y][x];bestCakeP2=[x,y]}
       }
     }
-    if(bestCakeP2&&bestDist<(DcCake[p.y]?.[p.x]??1e9)-1)return [p1,bestCakeP2];
+    if(bestCakeP2&&bestDist<(DcCake[p.y]?.[p.x]??1e9))return [p1,bestCakeP2];
   }
 
-  const T=targets(p).find(s=>s.length&&bfs(s,p)[p.y]?.[p.x]<1e9);
+  const T=targets(p).find(s=>s.length&&bfs(s,p)[p.y]?.[p.x]<1e8);
   const Dc=T?bfs(T,p):null;
   let p2=null;
   if(Dc){
     for(let y=0;y<N;y++)for(let x=0;x<N;x++){
-      if(B[y][x]>0&&B[y][x]<=n&&Dc[y][x]<1e9&&okCell(x,y)&&(FD[y]?.[x]??0)>=3){
+      if(B[y][x]>0&&B[y][x]<=n&&Dc[y][x]<1e8&&okCell(x,y)&&(FD[y]?.[x]??0)>=2){
         if(!p2||Dc[y][x]<Dc[p2[1]][p2[0]])p2=[x,y];
       }
     }
   }
-  if(p2&&Dc&&Dc[p2[1]][p2[0]]<(Dc[p1[1]]?.[p1[0]]??1e9)-2)return [p1,p2];
+  if(p2&&Dc&&Dc[p2[1]][p2[0]]<(Dc[p1[1]]?.[p1[0]]??1e9)-1)return [p1,p2];
 
-  const downAllies=S.P.filter(r=>r.team=='R'&&r.pg&&!r.done&&!r.sw&&(FD[r.y]?.[r.x]??0)>=5);
-  if(downAllies.length&&(ch(p.x,p.y)=='T'||ch(p1[0],p1[1])=='T'||(FD[p.y]?.[p.x]??0)>=4)){
+  const downAllies=S.P.filter(r=>r.team=='R'&&r.pg&&!r.done&&!r.sw);
+  if(downAllies.length&&(ch(p.x,p.y)=='T'||ch(p1[0],p1[1])=='T'||(FD[p.y]?.[p.x]??0)>=3)){
     for(const r of downAllies){
       const adj=nearestAdjOkCell(r.x,r.y,{x:p1[0],y:p1[1]});
-      if(adj&&B[adj[1]][adj[0]]>0&&B[adj[1]][adj[0]]<=n&&(FD[adj[1]]?.[adj[0]]??0)>=4){
+      if(adj&&B[adj[1]][adj[0]]>0&&B[adj[1]][adj[0]]<=n&&(FD[adj[1]]?.[adj[0]]??0)>=2){
         return [p1,adj];
       }
     }
@@ -1005,7 +994,7 @@ function isEscortOrRoamerRole(role){
 function assignRodentTasks(){
   const R=S.P.filter(q=>q.team=='R'&&!q.done);
   const act=R.filter(q=>!q.pg&&!q.inb);
-  const down=R.filter(q=>q.pg&&!q.sw);
+  const down=R.filter(needsExternalRescue);
   const task={};
   const claim={cake:new Set(),key:new Set(),rescue:new Set()};
   const cs=S.cakes.filter(c=>!c.t).map(c=>[c.x,c.y]);
@@ -1018,7 +1007,7 @@ function assignRodentTasks(){
 
   if(soloActWithDown){
     task[act[0].id]='SoloRescue';
-    return{task,claim,cs,ks,down:downPts,carrier,soloActWithDown};
+    return{task,claim,cs,ks,down:downPts,carrier,soloActWithDown,rescuers:new Set([act[0].id])};
   }
 
   const taskOrder=['Carrier','Roamer','Escort','Control'];
@@ -1063,8 +1052,20 @@ function assignRodentTasks(){
     }
   }
 
+  const rescuers=new Set();
+  if(down.length>0&&act.length>0){
+    const maxRescuers=down.length>=2?Math.min(2,act.length):Math.min(2,Math.max(1,Math.floor(act.length/3)));
+    const erCands=act.filter(q=>!q.cake&&isEscortOrRoamerRole(q.role));
+    const pool=erCands.length>0?erCands:act.filter(q=>!q.cake);
+    pool.sort((a,b)=>(bfs(downPts,a)[a.y]?.[a.x]??1e9)-(bfs(downPts,b)[b.y]?.[b.x]??1e9));
+    for(let i=0;i<Math.min(maxRescuers,pool.length);i++){
+      rescuers.add(pool[i].id);
+      claim.rescue.add(pool[i].id);
+    }
+  }
+
   const assignedCarrier=carrier||act.find(q=>task[q.id]=='Carrier')||null;
-  return{task,claim,cs,ks,down:downPts,carrier:assignedCarrier,soloActWithDown};
+  return{task,claim,cs,ks,down:downPts,carrier:assignedCarrier,soloActWithDown,rescuers};
 }
 
 function chooseDoorPlan(p,goalSrc,ks){
@@ -1107,6 +1108,7 @@ function targets(p){
   const down=(raw.down||[]).filter(validPt);
   const carrier=raw.carrier||null;
   const soloActWithDown=!!raw.soloActWithDown;
+  const rescuers=raw.rescuers||new Set();
   const myTask=task[p.id]||'Escort';
   const T=[],FD=threatDist();
   const actAll=S.P.filter(r=>r.team=='R'&&!r.pg&&!r.inb&&!r.done);
@@ -1120,8 +1122,7 @@ function targets(p){
   const someInBase=S.P.some(q=>q.team=='R'&&q.inb&&!q.done);
   const cakeDeliveredOrOpen=S.delivered>=S.need||cakeOpen();
 
-  const activeEscortOrRoamer=actAll.filter(r=>isEscortOrRoamerRole(r.role));
-  const canRescueThis=activeEscortOrRoamer.length>0?isEscortOrRoamerRole(p.role):true;
+  const canRescueThis=!p.cake&&anyDown.length>0&&rescuers.has(p.id);
 
   const pushPortalIfGood=()=>{
     if(S.portal){
@@ -1136,10 +1137,9 @@ function targets(p){
     if(dp.door&&!dp.door.o&&p.key&&validPt([dp.door.x,dp.door.y]))T.push([[dp.door.x,dp.door.y]]);
   };
 
-  // 1. Jika membawa Kue atau tim sudah mengambil/memegang Kue: semua callback ke Markas secara aman
   if(p.cake||teamHasCake){
     pushPortalIfGood();
-    if(!p.cake&&anyDown.length&&canRescueThis&&!cakeDeliveredOrOpen){
+    if(canRescueThis&&!cakeDeliveredOrOpen){
       T.push(safeDown.length?safeDown:anyDown);
     }
     pushDoorPlan(basePt);
@@ -1147,10 +1147,9 @@ function targets(p){
     return T.filter(arr=>arr&&arr.length);
   }
 
-  // 2. Jika Kue sudah disetor / Markas terbuka: fokus masuk Markas, kecuali ada yang pingsan & boleh diselamatkan
   if(cakeDeliveredOrOpen){
     pushPortalIfGood();
-    if(anyDown.length&&canRescueThis){
+    if(canRescueThis){
       T.push(safeDown.length?safeDown:anyDown);
     }
     pushDoorPlan(basePt);
@@ -1162,7 +1161,6 @@ function targets(p){
     return T.filter(arr=>arr&&arr.length);
   }
 
-  // 3. Jika ada yang pingsan dan sebagian sudah di Markas (sebelum Kue disetor)
   if(anyDown.length&&someInBase){
     pushPortalIfGood();
     if(canRescueThis){
@@ -1175,7 +1173,6 @@ function targets(p){
     return T.filter(arr=>arr&&arr.length);
   }
 
-  // 4. Solo rescue bila hanya 1 Rodent aktif dan ada yang pingsan
   if(soloActWithDown){
     pushPortalIfGood();
     if(anyDown.length)T.push(anyDown);
@@ -1185,13 +1182,16 @@ function targets(p){
     return T.filter(arr=>arr&&arr.length);
   }
 
-  // 5. Fase normal sebelum Kue diambil tim
   pushPortalIfGood();
   const nearCakes=cs.filter(([cx,cy])=>bfs([[cx,cy]],p)[p.y]?.[p.x]<=5);
   if(nearCakes.length)T.unshift(nearCakes);
 
+  if(canRescueThis){
+    T.unshift(safeDown.length?safeDown:anyDown);
+  }
+
   if(myTask=='Roamer'){
-    if(safeDown.length)T.push(safeDown);
+    if(canRescueThis&&safeDown.length)T.push(safeDown);
     if(cs.length)T.push(cs);
     const rSpots=roamerTunnelSpots(p).filter(validPt);
     if(rSpots.length)T.push(rSpots);
@@ -1221,7 +1221,7 @@ function targets(p){
   if(cs.length)T.push(cs);
   if(doorPlan&&doorPlan.needOutsideKey&&doorPlan.keys.length)T.unshift(doorPlan.keys);
   else if(keyBetter(p,primaryGoal)&&ks.length)T.unshift(ks);
-  if(safeDown.length)T.push(safeDown);
+  if(canRescueThis&&safeDown.length)T.push(safeDown);
   if(doorPlan&&doorPlan.door&&!doorPlan.door.o&&p.key&&validPt([doorPlan.door.x,doorPlan.door.y]))T.push([[doorPlan.door.x,doorPlan.door.y]]);
   const gSpots=baseGuardSpots().filter(validPt);
   const closedDoorPts=S.doors.filter(d=>!d.o&&validPt([d.x,d.y])).map(d=>[d.x,d.y]);
@@ -1289,16 +1289,40 @@ function hkAI(p){
     const dTunnel=bfs([[p.x,p.y]],f)[f.y]?.[f.x]??99;
     return dTunnel<=6||(Math.abs(f.x-p.x)+Math.abs(f.y-p.y)<=6);
   });
+  if(nearMkInTunnel)return true;
 
-  if(inTunnel&&!nearMkInTunnel&&fDistHere>=8)return false;
-  if(fDistHere>=10&&!nearMkInTunnel)return false;
+  const activeRodents=S.P.filter(r=>r.team=='R'&&!r.pg&&!r.inb&&!r.done);
+  const nearRodentTrap=TR.some(t=>{
+    const activeHack=S.hk&&S.hk.some(h=>h.k==t.join()&&S.round<h.r);
+    if(activeHack)return false;
+    const dHkTrap=Math.abs(t[0]-p.x)+Math.abs(t[1]-p.y);
+    if(dHkTrap>6)return false;
+    return activeRodents.some(r=>(Math.abs(t[0]-r.x)+Math.abs(t[1]-r.y))<=6);
+  });
 
+  const activeFelines=S.P.filter(f=>f.team=='F'&&!f.done);
+  const nearFelineTrap=TR.some(t=>{
+    const activeHack=S.hk&&S.hk.some(h=>h.k==t.join()&&S.round<h.r);
+    if(activeHack)return false;
+    const dHkTrap=Math.abs(t[0]-p.x)+Math.abs(t[1]-p.y);
+    if(dHkTrap>7)return false;
+    return activeFelines.some(f=>(Math.abs(t[0]-f.x)+Math.abs(t[1]-f.y))<=7);
+  });
+
+  const anyDoorOpen=S.doors&&S.doors.some(d=>d.o);
+  const hasClosedDoor=S.doors&&S.doors.some(d=>!d.o);
   const cs=S.cakes.filter(c=>!c.t).map(c=>[c.x,c.y]);
-  const closedDoor=S.doors.some(d=>!d.o);
-  const blockedToCake=cs.length>0&&!p.key&&closedDoor&&(bfs(cs,p)[p.y]?.[p.x]??1e9)>=1e8;
-  const nearTrap=TR.some(t=>!S.hk.some(h=>h.k==t.join()&&S.round<h.r)&&(Math.abs(t[0]-p.x)+Math.abs(t[1]-p.y)<=5));
+  const blockedToCake=cs.length>0&&!p.key&&hasClosedDoor&&(bfs(cs,p)[p.y]?.[p.x]??1e9)>=1e8;
 
-  return nearMkInTunnel||blockedToCake||(fDistHere<10&&(closedDoor||nearTrap||inTunnel));
+  if(inTunnel&&fDistHere>=8)return false;
+  if(fDistHere>=10)return false;
+
+  if(nearRodentTrap||nearFelineTrap)return true;
+  if(blockedToCake&&!anyDoorOpen)return true;
+  if(hasClosedDoor&&!anyDoorOpen&&fDistHere<10)return true;
+  if(hasClosedDoor&&anyDoorOpen&&fDistHere<8&&S.round%2===0)return true;
+
+  return false;
 }
 const OV={Cleric:[4,'s'],Sheriff:[4,'s'],Cowboy:[4,'s'],Hookmaster:[6,'s'],Sniper:[24,'s'],Knight:[5,'s'],Rangers:[6,'s'],Hypnotist:[10,'r'],Whisperer:[6,'r'],Arbiter:[6,'r']};
 function ovl(p){if(!S||p.ai||S.over||!['roll','move','end'].includes(S.phase))return;const o=OV[p.role];if(!o||p.pg||p.stun>0||p.seal||p.inb)return;const n=o[0]+(p.buff==1&&p.team=='R'?1:0);ctx.fillStyle=o[1]=='s'?'rgba(255,140,0,.2)':'rgba(0,120,255,.17)';
@@ -1587,11 +1611,10 @@ function emptyCell(x,y){return ch(x,y)=='.'&&!TR.some(t=>t[0]==x&&t[1]==y)&&!S.k
 function okCell(x,y){return ch(x,y)!='#'&&ch(x,y)!='R'&&ch(x,y)!='F'&&!TR.some(t=>t[0]==x&&t[1]==y)&&!S.keys.some(k=>!k.t&&k.x==x&&k.y==y)&&!S.cakes.some(k=>!k.t&&k.x==x&&k.y==y)&&!doorAt(x,y)&&!S.P.some(q=>q.x==x&&q.y==y&&!q.done&&!(q.team=='R'&&q.pg))}
 function rescueGood(p){
   const FD=threatDist();
-  const downAll=S.P.filter(r=>r.team=='R'&&r.pg&&!r.done&&!r.sw);
+  const downAll=S.P.filter(needsExternalRescue);
   if(!downAll.length)return false;
   const safeDown=downAll.filter(r=>(FD[r.y]?.[r.x]??0)>=6);
   const pool=safeDown.length?safeDown:downAll;
-  const actAll=S.P.filter(r=>r.team=='R'&&!r.pg&&!r.inb&&!r.done);
   const allOtherSafeOrInBase=S.P.filter(r=>r.team=='R'&&!r.done&&!r.pg&&r.id!==p.id).every(r=>r.inb||(FD[r.y]?.[r.x]??0)>=5);
   const maxDist=allOtherSafeOrInBase?999:45;
   return bfs(pool.map(r=>[r.x,r.y]),p)[p.y]?.[p.x]<=maxDist;
