@@ -659,14 +659,46 @@ function passable(p,x,y){const c=ch(x,y);if(c=='#')return false;if(c=='T')return
 function legal(p){if(p.team=='F'&&tlocked(p.x,p.y))return[];const a=DIRS.map(([a,b])=>({x:p.x+a,y:p.y+b})).filter(m=>passable(p,m.x,m.y));
  const b=a.filter(m=>!(S.last&&m.x==S.last.x&&m.y==S.last.y));return b.length?b:a}
 function endTurn(){const c0=S.P[S.cur];if(c0&&c0.seal){const d=rnd(6);log('🔏 '+c0.name+' lempar dadu lepas segel: '+d);if(d>=5){c0.seal=false;log('🔏 Segel '+c0.name+' lepas')}}if(S.ret!=null){S.cur=S.ret;S.ret=null;S.posTurn=0}S.P.forEach(q=>{if(q.cargo)q.cargo=[]});let g=0;do{S.cur=(S.cur+1)%S.P.length;if(S.cur==0&&S.started)S.round++;S.started=1;g++}while(!startTurn());drive()}
-function startTurn(){const p=cp();S.last=null;S.bonus=false;S.bonusUsed=false;S.cut=false;S.steps=0;S.phase='roll';
- bsync();if(p.sb&&!S.posTurn){if(p.ai){if(soulStay(p)){soulStart(p,p.sb);return true}soulBack(p)}else{S.phase='soul';S.first=false;S.view=S.cur;return true}}
- if(p.ctl&&!S.posTurn)return false;
- if(p.done)return false;S.first=true;S.used=false;S.view=S.cur;S.ask=null;S.sn=0;S.kn=0;p.xu=p.buff==2?1:0;S.gl=0;p.hits={};if(p.role=='Glutony'&&p.gs){p.gt=(p.gt||0)+1;if(p.gt%2==0){const d=rnd(6);log('🐸 '+p.name+' lempar dadu reaksi: '+d);if(d<=3)spit(p)}}S.pick=null;if(p.role=='Rangers'&&p.ar<3)p.ar++;if(p.cd>0)p.cd--;if(p.cd2>0)p.cd2--;
- if(p.pg){if(((p.role=='Survivor'&&!p.seal)||p.team=='F')&&rnd(6)>=(p.buff==3?4:5)){p.pg=false;log('💪 '+p.name+' bangkit (Courage)!')}else{log(p.name+' Pingsan, giliran dilewati.');return false}}
- if(p.stun>0){p.stun--;log(p.name+' terkena Stun, giliran dilewati.');return false}
- if(p.imm>0)p.imm--;if(p.inb&&!cakeOpen()){p.inb=false;log('🏠 Markas tertutup: '+p.name+' harus keluar lagi.')}if(p.inb){if(p.ai){const want=rescueGood(p)||moreCake(p);if(want&&(baseSafe()||(p.pre=rnd(6))>=5))p.inb=false;else{p.pre=0;if(p.role=='Engineer'){const a=acts(p)[0];if(a)a.run()}return false}}else{S.phase='base';return true}}
- if(p.team=='F')capture(p);return !S.over}
+function startTurn(){
+  const p=cp();
+  S.last=null;S.bonus=false;S.bonusUsed=false;S.cut=false;S.steps=0;S.phase='roll';
+  bsync();
+  if(p.sb&&!S.posTurn){
+    if(p.ai){if(soulStay(p)){soulStart(p,p.sb);return true}soulBack(p)}
+    else{S.phase='soul';S.first=false;S.view=S.cur;return true}
+  }
+  if(p.ctl&&!S.posTurn)return false;
+  if(p.done)return false;
+  S.first=true;S.used=false;S.view=S.cur;S.ask=null;S.sn=0;S.kn=0;p.xu=p.buff==2?1:0;S.gl=0;p.hits={};
+  if(p.role=='Glutony'&&p.gs){p.gt=(p.gt||0)+1;if(p.gt%2==0){const d=rnd(6);log('🐸 '+p.name+' lempar dadu reaksi: '+d);if(d<=3)spit(p)}}
+  S.pick=null;if(p.role=='Rangers'&&p.ar<3)p.ar++;if(p.cd>0)p.cd--;if(p.cd2>0)p.cd2--;
+  if(p.pg){
+    if(((p.role=='Survivor'&&!p.seal)||p.team=='F')&&rnd(6)>=(p.buff==3?4:5)){p.pg=false;log('💪 '+p.name+' bangkit (Courage)!')}
+    else{log(p.name+' Pingsan, giliran dilewati.');return false}
+  }
+  if(p.stun>0){p.stun--;log(p.name+' terkena Stun, giliran dilewati.');return false}
+  if(p.imm>0)p.imm--;
+  if(p.inb&&!cakeOpen()){p.inb=false;log('🏠 Markas tertutup: '+p.name+' harus keluar lagi.')}
+  if(p.inb){
+    if(p.ai){
+      const want=rescueGood(p)||moreCake(p)||(S.round<=2&&S.delivered<S.need);
+      if(want&&(baseSafe()||(p.pre=rnd(6))>=4)){
+        p.inb=false;
+        log('🏠 '+p.name+' keluar dari Markas.');
+      }else{
+        p.pre=0;
+        if(p.role=='Engineer'){const a=acts(p)[0];if(a)a.run()}
+        log('🏠 '+p.name+' bertahan di Markas.');
+        return false;
+      }
+    }else{
+      S.phase='base';
+      return true;
+    }
+  }
+  if(p.team=='F')capture(p);
+  return !S.over;
+}
 function capture(f){S.P.forEach(r=>{if(r.team=='R'&&(!r.pg||r.sb)&&!r.done&&!r.inb&&r.x==f.x&&r.y==f.y){if(r.sb){const q=r.sb;r.sb=null;q.pg=true;q.ctl=null;q.ai=q.ai0;log('🐱 '+f.name+' menangkap tubuh '+r.name+'! Roh terputus.');return}if(r.role=='Knight'&&r.sh!=S.round){r.sh=S.round;if(rnd(6)<=3){log('🛡 '+r.name+' menangkis '+f.name+' (Shield)!');return}}if(r.role=='Wrestler'&&(r.dk||{})[f.id]!=S.round){duel(r,f);return}if(evade(r,f))return;r.pg=true;log('🐱 '+f.name+' menangkap '+r.name+'!')}});win()}
 function flee(r,f,n=3){for(let i=0;i<n;i++){const m=DIRS.map(([a,b])=>({x:r.x+a,y:r.y+b})).filter(m=>passable(r,m.x,m.y)&&!(m.x==f.x&&m.y==f.y)).sort((a,b)=>(Math.abs(b.x-f.x)+Math.abs(b.y-f.y))-(Math.abs(a.x-f.x)+Math.abs(a.y-f.y)));if(m[0]){r.x=m[0].x;r.y=m[0].y}}}
 function los(p,n){const o=[];for(const[a,b]of DIRS)for(let i=1;i<=n;i++){const x=p.x+a*i,y=p.y+b*i,d=doorAt(x,y);if(ch(x,y)=='#'||d&&!d.o||p.team=='F'&&ch(x,y)=='T')break;S.P.forEach(q=>{if(q!==p&&!q.done&&q.x==x&&q.y==y)o.push(q)})}return o}
@@ -2079,12 +2111,9 @@ function drive(){
 
     if(S.phase=='roll'){
       const a=curAct.team=='R'?bestRodentAct(curAct,curActs):curActs[0];
-      const prevPhase=S.phase,prevCur=S.cur,prevSteps=S.steps;
-      if(a){
+      if(a&&!/Teleport|Portal/.test(a.label||'')){
         runAb(a);
-        if(S.over)return;
-        if(S.cur===prevCur&&S.phase===prevPhase&&S.steps===prevSteps)doRoll();
-        return;
+        if(S.over||!S||actor()!==curAct||S.phase!='roll')return;
       }
       doRoll();
     }else if(S.phase=='ctl'){
@@ -2095,7 +2124,7 @@ function drive(){
       const prevPhase=S.phase,prevCur=S.cur;
       if(a){
         runAb(a);
-        if(S.over)return;
+        if(S.over||!S)return;
         if(S.phase===prevPhase&&S.cur===prevCur)endTurn();
         return;
       }
@@ -2105,7 +2134,7 @@ function drive(){
       if(tpAct){
         const prevPhase=S.phase,prevCur=S.cur,prevSteps=S.steps,prevX=curAct.x,prevY=curAct.y;
         runAb(tpAct);
-        if(S.over)return;
+        if(S.over||!S)return;
         if(S.phase===prevPhase&&S.cur===prevCur&&S.steps===prevSteps&&curAct.x===prevX&&curAct.y===prevY){
           const m=aiMove(curAct);
           m?step(curAct,m.x,m.y):endTurn();
