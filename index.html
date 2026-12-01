@@ -780,15 +780,25 @@ function aiPortal(p){
   for(let y=0;y<N;y++)for(let x=0;x<N;x++){
     if(A[y][x]==1&&okCell(x,y)){
       const tunnelBonus=ch(x,y)=='T'?2.5:0;
-      const safeScore=FD[y][x]+tunnelBonus;
-      safeP1.push({x,y,safeScore});
+      safeP1.push({x,y,safeScore:FD[y][x]+tunnelBonus});
     }
   }
   if(!safeP1.length)return null;
   safeP1.sort((a,b)=>b.safeScore-a.safeScore);
-  const p1Obj=safeP1[0];
-  const p1=[p1Obj.x,p1Obj.y];
+  const p1=[safeP1[0].x,safeP1[0].y];
   const B=dmap({x:p1[0],y:p1[1]},n,true);
+
+  const T=targetsOld2(p).find(s=>s.length&&bfs(s,p)[p.y][p.x]<1e9);
+  const Dc=T?bfs(T,p):null;
+  let p2=null;
+  if(Dc){
+    for(let y=0;y<N;y++)for(let x=0;x<N;x++){
+      if(B[y][x]>0&&B[y][x]<=n&&Dc[y][x]<1e9&&okCell(x,y)&&FD[y][x]>=3){
+        if(!p2||Dc[y][x]<Dc[p2[1]][p2[0]])p2=[x,y];
+      }
+    }
+  }
+  if(p2&&Dc&&Dc[p2[1]][p2[0]]<Dc[p1[1]][p1[0]]-2)return [p1,p2];
 
   const downAllies=S.P.filter(r=>r.team=='R'&&r.pg&&!r.done&&!r.sw&&FD[r.y][r.x]>=5);
   if(downAllies.length&&(ch(p.x,p.y)=='T'||ch(p1[0],p1[1])=='T'||FD[p.y][p.x]>=4)){
@@ -799,17 +809,7 @@ function aiPortal(p){
       }
     }
   }
-
-  const T=targetsOld2(p).find(s=>s.length&&bfs(s,p)[p.y][p.x]<1e9);
-  if(!T)return null;
-  const Dc=bfs(T,p);
-  let p2=null;
-  for(let y=0;y<N;y++)for(let x=0;x<N;x++){
-    if(B[y][x]>0&&B[y][x]<=n&&Dc[y][x]<1e9&&okCell(x,y)&&FD[y][x]>=4){
-      if(!p2||Dc[y][x]<Dc[p2[1]][p2[0]])p2=[x,y];
-    }
-  }
-  return p2&&Dc[p2[1]][p2[0]]<Dc[p1[1]][p1[0]]-3?[p1,p2]:null;
+  return null;
 }
 
 function fTargetsOld(p){const R=S.P.filter(r=>r.team=='R'&&!r.pg&&!r.done&&!r.inb&&(p.role=='Kitten'||ch(r.x,r.y)!='T'));return[R.filter(r=>r.cake).map(r=>[r.x,r.y]),R.map(r=>[r.x,r.y])]}
@@ -908,6 +908,7 @@ function assignRodentTasks(){
   const downPts=down.map(q=>[q.x,q.y]);
   const carrier=act.find(q=>q.cake)||null;
   const soloActWithDown=act.length===1&&down.length>0;
+  const carrierRoles=new Set(['Thief','Rider','Teleporter']);
   const controlRoles=new Set(['Engineer','Hacker']);
   const escortRoles=new Set(['Guardian','Wrestler','Cleric','Sheriff','Sweetheart','Rider']);
   const roamerRoles=new Set(['Knight','Whisperer','Thief','Survivor','Soulmancer']);
@@ -1856,6 +1857,14 @@ function doRoll(){const p=cp();let d=(p.pre&&p.role!='Rider')?p.pre:rnd(p.role==
 function step(p,x,y){sfx('step');const prev={x:p.x,y:p.y};p.x=x;p.y=y;S.last=prev;S.steps--;(p.cargo||[]).forEach(c=>{c.x=x;c.y=y});if(p.team=='R'&&TR.some(t=>t[0]==x&&t[1]==y)&&S.P.some(q=>q.role=='Sentinel'&&!q.pg&&!q.stun&&!q.cd2)){const sn=S.P.find(q=>q.role=='Sentinel'&&!q.pg&&!q.stun&&!q.cd2);sn.cd2=4;log('🚨 Alarm Sentinel berbunyi! Semua Feline bergerak.');S.alarmPend=p}
  const d=doorAt(x,y);if(d){S.lastDoor={x:d.x,y:d.y};if(!d.o&&p.key){d.o=true;p.key=false;log('🚪 '+p.name+' membuka pintu.')}}
  if(p.team=='R'){
+  if(p.role=='Rider'){
+ p.cargo=p.cargo||[];
+ const cap=1+(p.buff==2);
+ if(p.cargo.length<cap){
+  const pax=S.P.find(o=>o!==p&&o.team=='R'&&!o.inb&&!o.done&&!o.pg&&o.x==x&&o.y==y&&!p.cargo.includes(o));
+  if(pax){p.cargo.push(pax);log('🚗 '+p.name+' menaikkan '+pax.name+' saat melintas.')}
+ }
+}
   S.keys.forEach(k=>{if(!k.t&&k.x==x&&k.y==y&&!p.key){k.t=true;k.o=p;p.key=true;log('🔑 '+p.name+' mengambil Kunci.')}});
   S.cakes.forEach(k=>{if(!k.t&&k.x==x&&k.y==y&&!p.cake){k.t=true;k.o=p;p.cake=true;if(!p.buff&&MODE!='fast')offerBuff(p);log('🍰 '+p.name+' mengambil Kue.')}});
   S.P.forEach(o=>{if(o!==p&&o.team=='R'&&o.pg&&!o.done&&o.x==x&&o.y==y){o.pg=false;log('💚 '+p.name+' menyelamatkan '+o.name)}});
@@ -1904,41 +1913,48 @@ function bfs(src,p){const D=Array.from({length:N},()=>Array(N).fill(1e9)),q=[];
   const bestB=pool.slice().sort((a,b)=>DB[a.y][a.x]-DB[b.y][b.x])[0];
   if(bestB&&DB[bestB.y][bestB.x]<1e8)return bestB;
  }
- if(p.role=='Rider'){
- p.cargo=p.cargo||[];
- const cap=1+(p.buff==2);
- if(p.cargo.length<cap){
-  const pax=S.P.find(o=>o!==p&&o.team=='R'&&!o.inb&&!o.done&&!o.pg&&o.x==x&&o.y==y&&!p.cargo.includes(o));
-  if(pax){p.cargo.push(pax);log('🚗 '+p.name+' menaikkan '+pax.name+' saat melintas.')}
- }
-}
  return L[0];
 }
-function drive(){if(window.MIRROR){ui();draw();return}if(S&&S.pend&&S.pend.length&&!S.ctl&&!S.over){procPend();return}clearTimeout(timer);ui();draw();if(!S||S.over)return;const p=actor();
-if(p.ai)timer=setTimeout(()=>{
- if(S.phase=='roll'){
-  const rActs=acts(p).filter(act=>!act._tried);
-  const a=p.team=='R'?bestRodentAct(p,rActs):rActs[0];
-  const prevPhase=S.phase,prevCur=S.cur;
-  if(a){a._tried=true;runAb(a);if(S.phase===prevPhase&&S.cur===prevCur&&!S.over)doRoll();return}
-  doRoll();
- }else if(S.phase=='ctl'){
-  const c=S.ctl,t=c.t,g=c.goal||c.by,fr=c.flee||g,D=bfs([[fr.x,fr.y]],t),sg=c.flee?-1:1,L=legal(t).sort((a,b)=>sg*(D[a.y][a.x]-D[b.y][b.x]));
-  L[0]?step(t,L[0].x,L[0].y):endCtl();
- }else if(S.phase=='end'){
-  const eActs=acts(p).filter(act=>!act._tried);
-  const a=p.team=='R'?bestRodentAct(p,eActs):eActs[0];
-  const prevPhase=S.phase,prevCur=S.cur;
-  if(a){a._tried=true;runAb(a);if(S.phase===prevPhase&&S.cur===prevCur&&!S.over)endTurn()}
-  else endTurn();
- }else{
-  const mActs=acts(p).filter(act=>!act._tried&&(act.tp||/Vacuum|Lasso|Telan|Pindahkan|Duel|Bangkitkan|Tembak|Bawa/.test(act.label)));
-  const tp=p.team=='R'?bestRodentAct(p,mActs):mActs[0];
-  if(tp){tp._tried=true;runAb(tp);return}
-  const m=aiMove(p);
-  m?step(p,m.x,m.y):endTurn();
- }
-},S.phase=='roll'?500:260)}
+function drive(){
+ if(window.MIRROR){ui();draw();return}
+ if(S&&S.pend&&S.pend.length&&!S.ctl&&!S.over){procPend();return}
+ clearTimeout(timer);ui();draw();
+ if(!S||S.over)return;
+ const p=actor();
+ if(p.ai)timer=setTimeout(()=>{
+  if(!S||S.over)return;
+  const curActs=acts(p);
+  curActs.forEach(ac=>{delete ac._tried});
+  if(S.phase=='roll'){
+   const a=p.team=='R'?bestRodentAct(p,curActs):curActs[0];
+   const prevPhase=S.phase,prevCur=S.cur,prevSteps=S.steps;
+   if(a){
+    runAb(a);
+    if(S.over)return;
+    if(S.phase===prevPhase&&S.cur===prevCur&&S.steps===prevSteps)doRoll();
+    return;
+   }
+   doRoll();
+  }else if(S.phase=='ctl'){
+   const c=S.ctl,t=c.t,g=c.goal||c.by,fr=c.flee||g,D=bfs([[fr.x,fr.y]],t),sg=c.flee?-1:1,L=legal(t).sort((a,b)=>sg*(D[a.y][a.x]-D[b.y][b.x]));
+   L[0]?step(t,L[0].x,L[0].y):endCtl();
+  }else if(S.phase=='end'){
+   const a=p.team=='R'?bestRodentAct(p,curActs):curActs[0];
+   const prevPhase=S.phase,prevCur=S.cur;
+   if(a){
+    runAb(a);
+    if(S.over)return;
+    if(S.phase===prevPhase&&S.cur===prevCur)endTurn();
+   }else endTurn();
+  }else{
+   const mActs=curActs.filter(act=>act.tp||/Vacuum|Lasso|Telan|Pindahkan|Duel|Bangkitkan|Tembak|Bawa/.test(act.label));
+   const tp=p.team=='R'?bestRodentAct(p,mActs):mActs[0];
+   if(tp){runAb(tp);return}
+   const m=aiMove(p);
+   m?step(p,m.x,m.y):endTurn();
+  }
+ },S.phase=='roll'?500:260);
+}
 function ui(){if(!S)return;if(window.HOSTING)bcast();const p=cp();
  $('turn').innerHTML=S.over?'<b>🏆 '+S.over+' menang dalam '+S.round+' ronde! · Kue tersetor '+S.delivered+'/'+S.need+'</b>':'Ronde '+S.round+' · Giliran <span class="tag" style="background:'+p.col+'">'+p.name+'</span> '+(p.ai?'(AI)':'(Manusia)');
  $('roll').disabled=!!S.over||p.ai||!mine()||S.phase!='roll';$('dice').textContent=S.roll||'–';
