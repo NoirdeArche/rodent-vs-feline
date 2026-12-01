@@ -237,7 +237,7 @@ const ROLE_SYNERGY={
   Survivor:['Engineer','Hacker','Cleric'],
   Soulmancer:['Cleric','Guardian','Hacker']
 };
-INFO.Hacker='Hacking: di AWAL giliran (tidak di Markas), tanpa lempar dadu jalan, retas 1x lewat klik peta: Pintu terkunci (D6 6 = terbuka tanpa Kunci); Terowongan MANA SAJA (D6 1-3: Feline tak bisa masuk/keluar/ditarget 3 giliran); Jebakan MANA SAJA (D6 1-3: mati untuk Rodent, aktif untuk Feline hanya 1x trigger apa pun hasil dadunya, lalu CD 2 ronde dan normal lagi).';INFO.Engineer='Inflator: di giliran sendiri (kapan saja, juga saat di Markas) nonaktifkan 1 jebakan (klik peta); aktif lagi setelah dilewati Rodent. Melebihi jumlah, jebakan lama aktif lagi.';
+INFO.Hacker='Hacking: di AWAL giliran (tidak di Markas), tanpa lempar dadu jalan, retas 1x lewat klik peta: Pintu terkunci (D6 6 = terbuka tanpa Kunci); Terowongan MANA SAJA (D6 1-3: Feline tak bisa masuk/keluar/ditarget 3 giliran); Jebakan MANA SAJA (D6 1-3: mati untuk Rodent, aktif untuk Feline hanya 1x trigger, lalu CD 2 ronde dan normal lagi).';INFO.Engineer='Inflator: di giliran sendiri (kapan saja, juga saat di Markas) nonaktifkan 1 jebakan (klik peta); aktif lagi setelah dilewati Rodent. Melebihi jumlah, jebakan lama aktif lagi.';
 const TY={Martial:'Thief,Survivor,Wrestler,Sheriff,Knight,Cowboy,Kitten,Glutony,Runner,Sniper,Rangers',Arcane:'Teleporter,Cleric,Blackhole,Arbiter',Tech:'Engineer,Rider,Guardian,Hacker,Sentinel,Hookmaster,Maid',Psionic:'Soulmancer,Whisperer,Sweetheart,Hypnotist,Warper'};
 for(const[t,a]of Object.entries(TY))a.split(',').forEach(r=>{if(INFO[r])INFO[r]='['+t+'] '+INFO[r]});
 for(let i=3;i<=8;i++){
@@ -862,15 +862,6 @@ function roamerTunnelSpots(p){
   return safeCells.length?safeCells.slice(0,6).map(o=>[o.x,o.y]):[[RB[0],RB[1]]];
 }
 
-function tunnelSpots(p){
-  const FD=threatDist(),spots=[];
-  for(let y=1;y<N-1;y++)for(let x=1;x<N-1;x++){
-    if(ch(x,y)=='T'&&!(S.patch&&S.patch.has(x+','+y))&&FD[y][x]>=3)spots.push([x,y]);
-  }
-  spots.sort((a,b)=>FD[b[1]][b[0]]-FD[a[1]][a[0]]);
-  return spots.slice(0,8);
-}
-
 function baseGuardSpots(){
   const FD=threatDist(),spots=[];
   for(let dy=-4;dy<=4;dy++)for(let dx=-4;dx<=4;dx++){
@@ -959,12 +950,34 @@ function assignRodentTasks(){
   return{task,claim,cs,ks,down:downPts,carrier,soloActWithDown};
 }
 
-function roamSpots(p){
-  const tSp=roamerTunnelSpots(p);
-  if(tSp.length)return tSp;
-  const spots=[];
-  for(let y=2;y<N-2;y+=4)for(let x=2;x<N-2;x+=4)if(ch(x,y)=='.'||ch(x,y)=='T')spots.push([x,y]);
-  return spots.length?spots:[[RB[0],RB[1]]];
+function chooseDoorPlan(p,goalSrc,ks){
+  const FD=threatDist();
+  const closedDoors=S.doors.filter(d=>!d.o);
+  const openDoors=S.doors.filter(d=>d.o);
+  if(!closedDoors.length&&!openDoors.length)return null;
+
+  const evalDoor=d=>{
+    const fSafe=FD[d.y]?.[d.x]??0;
+    const prevUsed=S.lastDoor&&S.lastDoor.x==d.x&&S.lastDoor.y==d.y;
+    const dToDoor=bfs([[d.x,d.y]],p)[p.y]?.[p.x]??1e9;
+    const dDoorToGoal=goalSrc&&goalSrc.length?bfs(goalSrc,{x:d.x,y:d.y})[d.y]?.[d.x]??1e9:0;
+    const reachable=dToDoor<1e8&&dDoorToGoal<1e8;
+    let score=fSafe*4-(dToDoor<1e8?dToDoor:25)-(dDoorToGoal<1e8?dDoorToGoal*0.5:15);
+    if(d.o)score+=12;
+    if(prevUsed&&fSafe>=5&&reachable)score+=18;
+    else if(prevUsed&&fSafe<5)score-=22;
+    if(!reachable)score-=35;
+    return{d,fSafe,reachable,score};
+  };
+
+  const allDoors=[...closedDoors,...openDoors].map(evalDoor).sort((a,b)=>b.score-a.score);
+  if(!allDoors.length)return null;
+  const best=allDoors[0];
+  if(best.d&&!best.d.o&&!p.key&&ks&&ks.length){
+    const kSorted=ks.slice().sort((a,b)=>(bfs([[a]],p)[p.y]?.[p.x]??1e9)-(bfs([[b]],p)[p.y]?.[p.x]??1e9));
+    return{door:best.d,needOutsideKey:true,keys:kSorted};
+  }
+  return{door:best.d,needOutsideKey:false,keys:ks||[]};
 }
 
 function targets(p){
@@ -977,6 +990,11 @@ function targets(p){
 
   if(p.cake){
     if(S.portal)T.push(S.portal.c.filter((c,i)=>tpGood(p,S.portal.c[1-i])).map(c=>[c[0],c[1]]));
+    const doorPlan=chooseDoorPlan(p,[RB],ks);
+    if(doorPlan){
+      if(doorPlan.needOutsideKey&&doorPlan.keys.length)T.push(doorPlan.keys);
+      if(doorPlan.door&&!doorPlan.door.o&&p.key)T.push([[doorPlan.door.x,doorPlan.door.y]]);
+    }
     T.push([RB]);
     if(keyBetter(p,[RB])&&ks.length)T.unshift(ks);
     return T.filter(arr=>arr&&arr.length);
@@ -1013,9 +1031,13 @@ function targets(p){
     return T.filter(arr=>arr&&arr.length);
   }
 
+  const primaryGoal=cs.length?cs:(ks.length?ks:[[RB]]);
+  const doorPlan=chooseDoorPlan(p,primaryGoal,ks);
   if(cs.length)T.push(cs);
-  if(keyBetter(p,cs.length?cs:[[RB]])&&ks.length)T.unshift(ks);
+  if(doorPlan&&doorPlan.needOutsideKey&&doorPlan.keys.length)T.unshift(doorPlan.keys);
+  else if(keyBetter(p,primaryGoal)&&ks.length)T.unshift(ks);
   if(safeDown.length)T.push(safeDown);
+  if(doorPlan&&doorPlan.door&&!doorPlan.door.o&&p.key)T.push([[doorPlan.door.x,doorPlan.door.y]]);
   T.push(ks,S.doors.filter(d=>!d.o).map(d=>[d.x,d.y]),baseGuardSpots(),[RB]);
   return T.filter(arr=>arr&&arr.length);
 }
@@ -1053,7 +1075,7 @@ function bestRodentAct(p,list){
 
 function shoot(p,t,n){p.hits=p.hits||{};for(let i=0;i<n&&p.ar>0&&!t.pg;i++){p.ar--;const d=rnd(6);if(d<=3){const h=p.hits[t.id]=(p.hits[t.id]||0)+1;log('🏹 '+p.name+' mengenai '+t.name+' (kena '+h+'x, dadu '+d+')');if(evade(t,p))break;if(h>=3){t.pg=true;log('💥 '+t.name+' Pingsan!')}else t.stun=Math.max(t.stun,h)}else log('🏹 Panah meleset (dadu '+d+')')}}
 function hackAt(p,x,y){const d=doorAt(x,y);let ok=0;
- if(d&&!d.o){const r=ab(p,x=>x>=(p.buff==3?4:6));if(r>=(p.buff==3?4:6)){d.o=true;log('💻 '+p.name+' membuka Pintu ('+x+','+y+'), dadu '+r)}else log('💻 Retas Pintu gagal, dadu '+r);ok=1}
+ if(d&&!d.o){const r=ab(p,x=>x>=(p.buff==3?4:6));if(r>=(p.buff==3?4:6)){d.o=true;S.lastDoor={x:d.x,y:d.y};log('💻 '+p.name+' membuka Pintu ('+x+','+y+'), dadu '+r)}else log('💻 Retas Pintu gagal, dadu '+r);ok=1}
  else if(hackable(p).some(c=>c[0]==x&&c[1]==y)){const r=ab(p,x=>x<=3);if(r<=3){S.hk.push({k:x+','+y,r:1e9});log('💻 Jebakan ('+x+','+y+') mati untuk Rodent, aktif untuk Feline hanya 1x trigger, lalu CD 2 ronde (dadu '+r+')')}else log('💻 Retas Jebakan gagal, dadu '+r);ok=1}
  if(!ok&&ch(x,y)=='T'&&!tlocked(x,y)){const r=ab(p,x=>x<=3);if(r<=3){(S.tl=S.tl||[]).push({s:tcomp(x,y),r:S.round+3});log('💻 Terowongan dikunci untuk Feline 3 ronde (dadu '+r+')')}else log('💻 Retas Terowongan gagal, dadu '+r);ok=1}
  if(!ok)return false;S.pick=null;if(p.xu>0)p.xu--;else{S.used=true;S.first=false;endTurn()}return true}
@@ -1832,7 +1854,7 @@ function doRoll(){const p=cp();let d=(p.pre&&p.role!='Rider')?p.pre:rnd(p.role==
  if(!legal(p).length){log(p.name+' buntu, sisa langkah hangus.');return endTurn()}
  drive()}
 function step(p,x,y){sfx('step');const prev={x:p.x,y:p.y};p.x=x;p.y=y;S.last=prev;S.steps--;(p.cargo||[]).forEach(c=>{c.x=x;c.y=y});if(p.team=='R'&&TR.some(t=>t[0]==x&&t[1]==y)&&S.P.some(q=>q.role=='Sentinel'&&!q.pg&&!q.stun&&!q.cd2)){const sn=S.P.find(q=>q.role=='Sentinel'&&!q.pg&&!q.stun&&!q.cd2);sn.cd2=4;log('🚨 Alarm Sentinel berbunyi! Semua Feline bergerak.');S.alarmPend=p}
- const d=doorAt(x,y);if(d&&!d.o&&p.key){d.o=true;p.key=false;log('🚪 '+p.name+' membuka pintu.')}
+ const d=doorAt(x,y);if(d){S.lastDoor={x:d.x,y:d.y};if(!d.o&&p.key){d.o=true;p.key=false;log('🚪 '+p.name+' membuka pintu.')}}
  if(p.team=='R'){
   S.keys.forEach(k=>{if(!k.t&&k.x==x&&k.y==y&&!p.key){k.t=true;k.o=p;p.key=true;log('🔑 '+p.name+' mengambil Kunci.')}});
   S.cakes.forEach(k=>{if(!k.t&&k.x==x&&k.y==y&&!p.cake){k.t=true;k.o=p;p.cake=true;if(!p.buff&&MODE!='fast')offerBuff(p);log('🍰 '+p.name+' mengambil Kue.')}});
@@ -1856,17 +1878,26 @@ function bfs(src,p){const D=Array.from({length:N},()=>Array(N).fill(1e9)),q=[];
  for(let i=0;i<q.length;i++){const[x,y]=q[i];for(const[a,b]of DIRS){const nx=x+a,ny=y+b;if(D[ny]?.[nx]>D[y][x]+1&&passable(p,nx,ny)){D[ny][nx]=D[y][x]+1;q.push([nx,ny])}}}return D}
 function aiMove(p){const L=legal(p);if(!L.length)return null;
  const FDm=threatDist();
+ const availKeys=S.keys.filter(k=>!k.t).map(k=>[k.x,k.y]);
+ const nearKey=p.team=='R'&&!p.cake&&availKeys.some(([kx,ky])=>Math.abs(kx-p.x)+Math.abs(ky-p.y)<=2);
+ const jitter=nearKey?0.02:0.25;
  for(const t of targets(p)){if(!t.length)continue;const D=(p.team=='R'?wmap:bfs)(t,p);if(D[p.y][p.x]>=1e9)continue;
   const sc=L.map(m=>{
-   const danger=p.team=='R'?(FDm[m.y][m.x]<=2?(p.cake?140:55):FDm[m.y][m.x]<=6?(7-FDm[m.y][m.x])*(p.cake?8:4):0):0;
+   const fSafe=FDm[m.y][m.x]>=5;
+   const danger=p.team=='R'?(FDm[m.y][m.x]<=2?(p.cake?120:(nearKey?15:50)):(!fSafe&&FDm[m.y][m.x]<=5?(6-FDm[m.y][m.x])*(p.cake?6:2):0)):0;
    const knightPen=p.team=='R'&&knightActiveAllyNear(p,m.x,m.y)?14:0;
    const tunnelCampBonus=p.team=='R'&&p.role=='Hacker'&&ch(m.x,m.y)=='T'&&hasMaidOrKittenFeline()?-8:0;
-   return[D[m.y][m.x]+(S.roll>=5?.5:1)*danger+knightPen+tunnelCampBonus+Math.random()*.45,m];
+   return[D[m.y][m.x]+(S.roll>=5?.4:.8)*danger+knightPen+tunnelCampBonus+Math.random()*jitter,m];
   }).sort((a,b)=>a[0]-b[0]);
   if(sc[0][0]<1e8)return sc[0][1]}
- return L[rnd(L.length)-1]}
+ if(p.team=='R'){
+  const DB=bfs([RB],p);
+  const bestB=L.slice().sort((a,b)=>DB[a.y][a.x]-DB[b.y][b.x])[0];
+  if(bestB&&DB[bestB.y][bestB.x]<1e9)return bestB;
+ }
+ return L[0]}
 function drive(){if(window.MIRROR){ui();draw();return}if(S&&S.pend&&S.pend.length&&!S.ctl&&!S.over){procPend();return}clearTimeout(timer);ui();draw();if(!S||S.over)return;const p=actor();
- if(p.ai)timer=setTimeout(()=>{if(S.phase=='roll'){const rActs=acts(p);const a=p.team=='R'?bestRodentAct(p,rActs):rActs[0];if(a){runAb(a);return}doRoll()}else if(S.phase=='ctl'){const c=S.ctl,t=c.t,g=c.goal||c.by,fr=c.flee||g,D=bfs([[fr.x,fr.y]],t),sg=c.flee?-1:1,L=legal(t).sort((a,b)=>sg*(D[a.y][a.x]-D[b.y][b.x]));L[0]?step(t,L[0].x,L[0].y):endCtl()}else if(S.phase=='end'){const eActs=acts(p);const a=p.team=='R'?bestRodentAct(p,eActs):eActs[0];if(a)runAb(a);else endTurn()}else{const mActs=acts(p).filter(a=>a.tp||/Vacuum|Lasso|Telan|Pindahkan|Duel|Bangkitkan|Tembak/.test(a.label));const tp=p.team=='R'?bestRodentAct(p,mActs):mActs[0];if(tp){runAb(tp);return}const m=aiMove(p);m?step(p,m.x,m.y):endTurn()}},S.phase=='roll'?500:260)}
+ if(p.ai)timer=setTimeout(()=>{if(S.phase=='roll'){const rActs=acts(p);const a=p.team=='R'?bestRodentAct(p,rActs):rActs[0];const prevPhase=S.phase;if(a){runAb(a);if(S.phase===prevPhase&&!S.over)doRoll();return}doRoll()}else if(S.phase=='ctl'){const c=S.ctl,t=c.t,g=c.goal||c.by,fr=c.flee||g,D=bfs([[fr.x,fr.y]],t),sg=c.flee?-1:1,L=legal(t).sort((a,b)=>sg*(D[a.y][a.x]-D[b.y][b.x]));L[0]?step(t,L[0].x,L[0].y):endCtl()}else if(S.phase=='end'){const eActs=acts(p);const a=p.team=='R'?bestRodentAct(p,eActs):eActs[0];const prevPhase=S.phase;if(a){runAb(a);if(S.phase===prevPhase&&!S.over)endTurn()}else endTurn()}else{const mActs=acts(p).filter(a=>a.tp||/Vacuum|Lasso|Telan|Pindahkan|Duel|Bangkitkan|Tembak/.test(a.label));const tp=p.team=='R'?bestRodentAct(p,mActs):mActs[0];if(tp){runAb(tp);return}const m=aiMove(p);m?step(p,m.x,m.y):endTurn()}},S.phase=='roll'?500:260)}
 function ui(){if(!S)return;if(window.HOSTING)bcast();const p=cp();
  $('turn').innerHTML=S.over?'<b>🏆 '+S.over+' menang dalam '+S.round+' ronde! · Kue tersetor '+S.delivered+'/'+S.need+'</b>':'Ronde '+S.round+' · Giliran <span class="tag" style="background:'+p.col+'">'+p.name+'</span> '+(p.ai?'(AI)':'(Manusia)');
  $('roll').disabled=!!S.over||p.ai||!mine()||S.phase!='roll';$('dice').textContent=S.roll||'–';
