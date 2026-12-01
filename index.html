@@ -93,6 +93,7 @@ const $=i=>document.getElementById(i),cv=$('cv'),ctx=cv.getContext('2d');
 const rnd=n=>1+Math.floor(Math.random()*n),ch=(x,y)=>x<0||y<0||x>=N||y>=N?'#':G[y][x];
 const find=c=>{for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(G[y][x]==c)return[x,y]};
 let RB=find('R'),FB=find('F');const DIRS=[[1,0],[-1,0],[0,1],[0,-1]];
+const atBase=p=>p.team=='R'&&p.x==RB[0]&&p.y==RB[1];
 const MAPS=[{G,TR,CK,KY,DR},{G:["#########################","#.......................#","#.####.#####.#####.####.#","#.####.#####.TTTTT.####.#","#.####.#####.#####.####.#","#.####.#####.#####.####.#","#.......................#","#.#T##.#####.#####.####.#","#.#T##.#####.#####.####.#","#.#T##.#####.#####.####.#","#.#T##.#####.#####.####.#","#.#T##.#####.#####.####.#","............F............","#.####.#####.#####.##T#.#","#.####.#####.#####.##T#.#","#.####.#####.#####.##T#.#","#.####.#####.#####.##T#.#","#.####.#####.#####.##T#.#","#.......................#","#.####.#####.#####.####.#","#.####.#####.#####.####.#","#.####.TTTTT.#####.####.#","#.####.#####.#####.###R.#","#.......................#","#########################"],TR:[[6,3],[18,3],[12,5],[12,19],[3,18],[21,6],[9,12],[15,12],[6,21]],CK:[[0,12],[24,12]],KY:[[3,9],[12,20]],DR:[[1,12],[23,12]]}];
 function setMap(i){const m=MAPS[i];G=m.G;TR=m.TR;CK=m.CK;KY=m.KY;DR=m.DR;RB=find('R');FB=find('F')}
 let S=null,timer=null;
@@ -653,8 +654,8 @@ function acts(p){if(p.pg||p.stun>0||(p.inb&&p.role!='Engineer')||p.seal)return[]
  if(R=='Rangers'&&p.ar>0){p.hits=p.hits||{};L(6).filter(E).forEach(t=>{P('a','🏹 Panah → '+t.name+' (sisa '+p.ar+', kena '+(p.hits[t.id]||0)+'x)',()=>shoot(p,t,1));if(p.ar>1)P('a','🏹 Semua panah → '+t.name,()=>shoot(p,t,p.ar))})}
  if(R=='Teleporter'&&p.cd==0&&!p.ai)P('e','🌀 Buat Portal (klik peta)',()=>{S.pick='pt1'});
  if(p.team=='R'&&S.portal){const i=S.portal.c.findIndex(c=>c[0]==p.x&&c[1]==p.y);if(i>=0&&(!p.ai||tpGood(p,S.portal.c[1-i])))P('k','🌀 Teleport',()=>{const c=S.portal.c[1-i];p.x=c[0];p.y=c[1];(p.cargo||[]).forEach(g=>{g.x=c[0];g.y=c[1]});S.portal.by.cd=5-(S.portal.by.buff==4?1:0);S.portal=null;pickup(p);log('🌀 '+p.name+' berteleportasi.')})}
- if(R=='Hacker'&&!S.used&&!p.ai)P('a','💻 Retas (klik peta)',()=>{S.pick='hack'});
- if(R=='Hacker'&&!S.used&&p.ai&&hkAI(p)){const fin=()=>{if(p.xu>0)p.xu--;else{S.used=true;S.first=false;endTurn()}};
+ if(R=='Hacker'&&!S.used&&!atBase(p)&&!p.ai)P('a','💻 Retas (klik peta)',()=>{S.pick='hack'});
+ if(R=='Hacker'&&!S.used&&!atBase(p)&&p.ai&&hkAI(p)){const fin=()=>{if(p.xu>0)p.xu--;else{S.used=true;S.first=false;endTurn()}};
   S.doors.filter(d=>!d.o).forEach(d=>P('a','💻 Retas Pintu ('+d.x+','+d.y+')',()=>{const r=rnd(6);if(r>=(p.buff==3?5:6)){d.o=true;log('💻 '+p.name+' membuka Pintu ('+d.x+','+d.y+'), dadu '+r)}else log('💻 Retas Pintu gagal, dadu '+r);fin()}));
   for(const[a,b]of DIRS)for(let i=1;;i++){const x=p.x+a*i,y=p.y+b*i;if(ch(x,y)=='#')break;if(TR.some(t=>t[0]==x&&t[1]==y)&&!S.hk.some(h=>h.k==x+','+y&&S.round<h.r))P('a','💻 Retas Jebakan ('+x+','+y+')',()=>{const r=rnd(6);if(r<=(p.buff==3?4:3)){S.hk.push({k:x+','+y,r:S.round+4});log('💻 Jebakan ('+x+','+y+') mati untuk Rodent, aktif untuk Feline 4 ronde (dadu '+r+')')}else log('💻 Retas Jebakan gagal, dadu '+r);fin()})}}
  if(R=='Rider'){p.cargo=p.cargo||[];const cap=1+(p.buff==2);if(p.cargo.length<cap)S.P.filter(q=>q!==p&&q.team=='R'&&!q.inb&&!q.done&&q.x==p.x&&q.y==p.y&&!p.cargo.includes(q)).forEach(q=>P('k','🚗 Bawa '+q.name,()=>{p.cargo.push(q);log('🚗 '+p.name+' membawa '+q.name)}));if(!p.ai)p.cargo.forEach(q=>P('k','🚗 Turunkan '+q.name,()=>{p.cargo=p.cargo.filter(c=>c!==q);log('🚗 '+q.name+' turun')}))}
