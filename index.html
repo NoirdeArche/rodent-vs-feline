@@ -658,9 +658,37 @@ function passable(p,x,y){const c=ch(x,y);if(c=='#')return false;if(c=='T')return
  const d=doorAt(x,y);if(d&&!d.o)return p.team=='R'&&p.key;return true}
 function legal(p){if(p.team=='F'&&tlocked(p.x,p.y))return[];const a=DIRS.map(([a,b])=>({x:p.x+a,y:p.y+b})).filter(m=>passable(p,m.x,m.y));
  const b=a.filter(m=>!(S.last&&m.x==S.last.x&&m.y==S.last.y));return b.length?b:a}
-function endTurn(){const c0=S.P[S.cur];if(c0&&c0.seal){const d=rnd(6);log('🔏 '+c0.name+' lempar dadu lepas segel: '+d);if(d>=5){c0.seal=false;log('🔏 Segel '+c0.name+' lepas')}}if(S.ret!=null){S.cur=S.ret;S.ret=null;S.posTurn=0}S.P.forEach(q=>{if(q.cargo)q.cargo=[]});let g=0;do{S.cur=(S.cur+1)%S.P.length;if(S.cur==0&&S.started)S.round++;S.started=1;g++}while(!startTurn());drive()}
+ function endTurn(){
+  const c0=S.P[S.cur];
+  if(c0&&c0.seal){
+    const d=rnd(6);
+    log('🔏 '+c0.name+' lempar dadu lepas segel: '+d);
+    if(d>=5){
+      c0.seal=false;
+      log('🔏 Segel '+c0.name+' lepas');
+    }
+  }
+  if(S.ret!=null){
+    S.cur=S.ret;
+    S.ret=null;
+    S.posTurn=0;
+  }
+  S.P.forEach(q=>{if(q.cargo)q.cargo=[]});
+  let g=0;
+  const maxLoop=S.P.length*2;
+  do{
+    S.cur=(S.cur+1)%S.P.length;
+    if(S.cur==0&&S.started)S.round++;
+    S.started=1;
+    g++;
+    if(g>maxLoop)break;
+  }while(!startTurn()&&!S.over);
+  drive();
+}
 function startTurn(){
+  if(!S||S.over)return false;
   const p=cp();
+  if(!p){S.cur=(S.cur+1)%S.P.length;return false;}
   S.last=null;S.bonus=false;S.bonusUsed=false;S.cut=false;S.steps=0;S.phase='roll';
   bsync();
   if(p.sb&&!S.posTurn){
@@ -744,18 +772,20 @@ function acts(p){if(p.pg||p.stun>0||(p.inb&&p.role!='Engineer')||p.seal)return[]
   if(!S||S.over)return;
   if(q&&q.buff==4&&q.cd>c&&q.cd>1&&q.role!='Teleporter')q.cd--;
   win();
-  const m=S.P[S.cur];
-  if(m){
-    if(m.pg||m.stun>0||m.inb){
-      S.steps=0;
-      return endTurn();
-    }
-    if(S.phase=='move'&&S.steps>0&&!legal(m).length){
-      S.steps=0;
-      return endTurn();
-    }
+  if(!S||S.over)return;
+  const m=cp()||S.P[S.cur];
+  if(m&&(m.pg||m.stun>0)){
+    S.steps=0;
+    return endTurn();
   }
-  if(S.cur===prevCur&&S.phase===prevPhase)drive();
+  if(m&&S.phase=='move'&&S.steps>0&&!legal(m).length){
+    S.steps=0;
+  }
+  if(typeof render==='function')render();
+  const curP=cp();
+  if(curP&&curP.ai&&(S.cur===prevCur||S.phase!==prevPhase)&&typeof drive==='function'){
+    drive();
+  }
 }
 function xfers(p){const o=[];S.P.forEach(q=>{if(q!==p&&q.team=='R'&&!q.pg&&!q.inb&&q.x==p.x&&q.y==p.y)['cake','key'].forEach(i=>{if(p[i]&&!q[i])o.push({f:p,t:q,i});if(q[i]&&!p[i])o.push({f:q,t:p,i})})});return o}
 function doX(x){x.f[x.i]=false;x.t[x.i]=true;(x.i=='cake'?S.cakes:S.keys).forEach(c=>{if(c.o===x.f)c.o=x.t});if(x.i=='cake'&&!x.t.buff&&MODE!='fast')offerBuff(x.t);log('🔁 '+x.f.name+' → '+x.t.name+': '+(x.i=='cake'?'Kue':'Kunci'));S.ask=null;draw();ui()}
@@ -863,47 +893,61 @@ function aiPortal(p){
   const A=dmap(p,1,true);
   const FD=threatDist();
   const safeP1=[];
-  for(let y=0;y<N;y++)for(let x=0;x<N;x++){
-    if(A[y][x]==1&&okCell(x,y)){
-      const tunnelBonus=ch(x,y)=='T'?3:0;
-      safeP1.push({x,y,safeScore:(FD[y]?.[x]??0)+tunnelBonus});
+
+  for(let y=0;y<N;y++){
+    for(let x=0;x<N;x++){
+      if(A[y][x]==1&&okCell(x,y)){
+        const tunnelBonus=ch(x,y)=='T'?3:0;
+        safeP1.push({x,y,safeScore:(FD[y]?.[x]??0)+tunnelBonus});
+      }
     }
   }
   if(!safeP1.length)return null;
   safeP1.sort((a,b)=>b.safeScore-a.safeScore);
-  const p1=[safeP1[0].x,safeP1[0].y];
-  const B=dmap({x:p1[0],y:p1[1]},n,true);
 
   const availCakes=S.cakes.filter(k=>!k.t).map(k=>[k.x,k.y]);
-  if(!p.cake&&availCakes.length){
-    const DcCake=bfs(availCakes,p);
-    let bestCakeP2=null,bestDist=1e9;
-    for(let y=0;y<N;y++)for(let x=0;x<N;x++){
-      if(B[y][x]>0&&B[y][x]<=n&&DcCake[y][x]<1e8&&okCell(x,y)&&(FD[y]?.[x]??0)>=2){
-        if(DcCake[y][x]<bestDist){bestDist=DcCake[y][x];bestCakeP2=[x,y]}
-      }
-    }
-    if(bestCakeP2&&bestDist<=(DcCake[p.y]?.[p.x]??1e9))return [p1,bestCakeP2];
-  }
+  const wantCake=!p.cake&&availCakes.length;
+  const DcCake=wantCake?bfs(availCakes,p):null;
 
   const T=targets(p).find(s=>s.length&&bfs(s,p)[p.y]?.[p.x]<1e8);
   const Dc=T?bfs(T,p):null;
-  let p2=null;
-  if(Dc){
-    for(let y=0;y<N;y++)for(let x=0;x<N;x++){
-      if(B[y][x]>0&&B[y][x]<=n&&Dc[y][x]<1e8&&okCell(x,y)&&(FD[y]?.[x]??0)>=2){
-        if(!p2||Dc[y][x]<Dc[p2[1]][p2[0]])p2=[x,y];
-      }
-    }
-  }
-  if(p2&&Dc&&Dc[p2[1]][p2[0]]<=(Dc[p1[1]]?.[p1[0]]??1e9))return [p1,p2];
 
   const downAllies=S.P.filter(needsExternalRescue);
-  if(downAllies.length){
-    for(const r of downAllies){
-      const adj=nearestAdjOkCell(r.x,r.y,{x:p1[0],y:p1[1]});
-      if(adj&&B[adj[1]][adj[0]]>0&&B[adj[1]][adj[0]]<=n&&(FD[adj[1]]?.[adj[0]]??0)>=2){
-        return [p1,adj];
+
+  for(const s1 of safeP1.slice(0,4)){
+    const p1=[s1.x,s1.y];
+    const B=dmap({x:p1[0],y:p1[1]},n,true);
+
+    if(wantCake&&DcCake){
+      let bestCakeP2=null,bestDist=1e9;
+      for(let y=0;y<N;y++){
+        for(let x=0;x<N;x++){
+          if(B[y][x]>0&&B[y][x]<=n&&DcCake[y][x]<1e8&&okCell(x,y)&&(FD[y]?.[x]??0)>=2){
+            if(DcCake[y][x]<bestDist){bestDist=DcCake[y][x];bestCakeP2=[x,y]}
+          }
+        }
+      }
+      if(bestCakeP2&&bestDist<=(DcCake[p.y]?.[p.x]??1e9))return [p1,bestCakeP2];
+    }
+
+    if(Dc){
+      let p2=null;
+      for(let y=0;y<N;y++){
+        for(let x=0;x<N;x++){
+          if(B[y][x]>0&&B[y][x]<=n&&Dc[y][x]<1e8&&okCell(x,y)&&(FD[y]?.[x]??0)>=2){
+            if(!p2||Dc[y][x]<Dc[p2[1]][p2[0]])p2=[x,y];
+          }
+        }
+      }
+      if(p2&&Dc[p2[1]][p2[0]]<=(Dc[p1[1]]?.[p1[0]]??1e9))return [p1,p2];
+    }
+
+    if(downAllies.length){
+      for(const r of downAllies){
+        const adj=nearestAdjOkCell(r.x,r.y,{x:p1[0],y:p1[1]});
+        if(adj&&B[adj[1]][adj[0]]>0&&B[adj[1]][adj[0]]<=n&&(FD[adj[1]]?.[adj[0]]??0)>=2){
+          return [p1,adj];
+        }
       }
     }
   }
@@ -2494,6 +2538,8 @@ function drive(){
         if(S.phase===prevPhase&&S.cur===prevCur&&S.steps===prevSteps&&curAct.x===prevX&&curAct.y===prevY){
           const m=aiMove(curAct);
           m?step(curAct,m.x,m.y):endTurn();
+        }else if(actor()===curAct&&curAct.ai&&S.phase=='move'&&S.steps>0){
+          drive();
         }
         return;
       }
@@ -2505,7 +2551,12 @@ function drive(){
       const mActs=curActs.filter(act=>/Vacuum|Lasso|Telan|Pindahkan|Duel|Bangkitkan|Tembak/.test(act.label));
       const abAct=curAct.team=='R'?bestRodentAct(curAct,mActs):mActs[0];
       if(abAct){
+        const prevPhase=S.phase,prevSteps=S.steps;
         runAb(abAct);
+        if(!S||S.over)return;
+        if(actor()===curAct&&curAct.ai&&(S.phase!==prevPhase||S.steps!==prevSteps)&&S.phase=='move'&&S.steps>0){
+          drive();
+        }
         return;
       }
       endTurn();
