@@ -706,9 +706,11 @@ function acts(p){if(p.pg||p.stun>0||(p.inb&&p.role!='Engineer')||p.seal)return[]
  if(R=='Glutony'&&!p.gs&&!S.gl)S.P.filter(t=>t.team=='R'&&t.pg&&!t.done&&t.x==p.x&&t.y==p.y).forEach(t=>P('k','🐸 Telan '+t.name,()=>{S.gl=1;swallow(p,t)}));
  return o.filter(a=>a.w=='k'||a.w=='a'&&S.first&&S.phase=='roll'||a.w=='e'&&S.phase=='end')}
  function runAb(a){
-  const q=cp(),c=q.cd;
+  if(!a||typeof a.run!=='function')return;
+  const q=cp(),c=q?q.cd:0,prevCur=S?S.cur:-1,prevPhase=S?S.phase:'';
   a.run();
-  if(q.buff==4&&q.cd>c&&q.cd>1&&q.role!='Teleporter')q.cd--;
+  if(!S||S.over)return;
+  if(q&&q.buff==4&&q.cd>c&&q.cd>1&&q.role!='Teleporter')q.cd--;
   win();
   const m=S.P[S.cur];
   if(m){
@@ -721,7 +723,7 @@ function acts(p){if(p.pg||p.stun>0||(p.inb&&p.role!='Engineer')||p.seal)return[]
       return endTurn();
     }
   }
-  drive();
+  if(S.cur===prevCur&&S.phase===prevPhase)drive();
 }
 function xfers(p){const o=[];S.P.forEach(q=>{if(q!==p&&q.team=='R'&&!q.pg&&!q.inb&&q.x==p.x&&q.y==p.y)['cake','key'].forEach(i=>{if(p[i]&&!q[i])o.push({f:p,t:q,i});if(q[i]&&!p[i])o.push({f:q,t:p,i})})});return o}
 function doX(x){x.f[x.i]=false;x.t[x.i]=true;(x.i=='cake'?S.cakes:S.keys).forEach(c=>{if(c.o===x.f)c.o=x.t});if(x.i=='cake'&&!x.t.buff&&MODE!='fast')offerBuff(x.t);log('🔁 '+x.f.name+' → '+x.t.name+': '+(x.i=='cake'?'Kue':'Kunci'));S.ask=null;draw();ui()}
@@ -1123,7 +1125,7 @@ function targets(p){
 }
 
 function bestRodentAct(p,list){
-  if(!list.length)return null;
+  if(!list||!list.length)return null;
   const FD=threatDist();
   const actCount=S.P.filter(r=>r.team=='R'&&!r.pg&&!r.inb&&!r.done).length;
   const hasDown=S.P.some(r=>r.team=='R'&&r.pg&&!r.done&&!r.sw);
@@ -1144,8 +1146,8 @@ function bestRodentAct(p,list){
     }
     else if(/Bawa /.test(lbl)){
       const carrier=S.P.find(q=>q.team=='R'&&q.cake&&!q.pg&&!q.inb);
-      if(carrier&&FD[p.y][p.x]>=4)s+=60;
-      else s-=20;
+      if(carrier&&FD[p.y]?.[p.x]>=4)s+=45;
+      else s-=30;
     }
     else if(/Portal/.test(lbl))s+=85;
     return{a,s};
@@ -2099,11 +2101,10 @@ function drive(){
       }
       endTurn();
     }else if(S.phase=='move'){
-      const mActs=curActs.filter(act=>act.tp||/Vacuum|Lasso|Telan|Pindahkan|Duel|Bangkitkan|Tembak|Bawa/.test(act.label));
-      const tp=curAct.team=='R'?bestRodentAct(curAct,mActs):mActs[0];
-      if(tp){
+      const tpAct=curActs.find(act=>act.tp);
+      if(tpAct){
         const prevPhase=S.phase,prevCur=S.cur,prevSteps=S.steps,prevX=curAct.x,prevY=curAct.y;
-        runAb(tp);
+        runAb(tpAct);
         if(S.over)return;
         if(S.phase===prevPhase&&S.cur===prevCur&&S.steps===prevSteps&&curAct.x===prevX&&curAct.y===prevY){
           const m=aiMove(curAct);
@@ -2112,7 +2113,17 @@ function drive(){
         return;
       }
       const m=aiMove(curAct);
-      m?step(curAct,m.x,m.y):endTurn();
+      if(m){
+        step(curAct,m.x,m.y);
+        return;
+      }
+      const mActs=curActs.filter(act=>/Vacuum|Lasso|Telan|Pindahkan|Duel|Bangkitkan|Tembak/.test(act.label));
+      const abAct=curAct.team=='R'?bestRodentAct(curAct,mActs):mActs[0];
+      if(abAct){
+        runAb(abAct);
+        return;
+      }
+      endTurn();
     }else{
       endTurn();
     }
