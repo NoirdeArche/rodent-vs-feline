@@ -832,9 +832,10 @@ function buildBlindHTML(T){
 function blindUI(T){
   $('draft').innerHTML=buildBlindHTML(T);
 }
-function blindSet(T,i,x){
+function blindSet(T,i,x,actorId){
+  const pid=actorId||PEER_ID;
   if(window.MIRROR){sendCmd({t:'dblind',team:T,i,x});return}
-  if(!DFT||!seatMatches(i,PEER_ID))return;
+  if(!DFT||!seatMatches(i,pid))return;
   DFT.bl[T][i]=x;blindUI(T);if(window.HOSTING)bcastDraft();
 }
 function blindLock(T){
@@ -891,12 +892,13 @@ function draftScore(x,s,D){const tm=s.k=='p'?s.tm:s.by,mine=Object.entries(D.pk)
  if(s.k=='p'){opp.forEach(o=>{if((CT[x]||[]).includes(o))v+=2;if((CT[o]||[]).includes(x))v-=2});v+=(STR[x]||0)}
  else{mine.forEach(m=>{if((CT[x]||[]).includes(m))v+=2;if((CT[m]||[]).includes(x))v-=1});v+=(STR[x]||0)}return v}
 function bestPick(pool,s,D){return pool.map(x=>[draftScore(x,s,D),x]).sort((a,b)=>b[0]-a[0])[0][1]}
-function draftDo(x){
+function draftDo(x,actorId){
+  const pid=actorId||PEER_ID;
   if(window.MIRROR){sendCmd({t:'dpick',x});return}
   const D=DFT;if(!D)return;
   const s=D.st[D.i];if(!s)return;
   const who=draftSlotOwner(D,s);
-  if(ONLINE&&!seatMatches(who,PEER_ID))return;
+  if(ONLINE&&!seatMatches(who,pid))return;
   if(s.k=='p')D.pk[who]=x;else D.bn[s.tm].push(x);
   D.i++;draftNext();
 }
@@ -1322,10 +1324,10 @@ function procCmd(pid,c){
   if(c.t=='setSlotRole'){applyRoleChange(pid,+c.slot,String(c.role||''));return}
   if(c.t=='setReady'){applyReadyChange(pid,!!c.ready);return}
   if(DFT&&!S){
-    if(c.t=='dblind'&&seatMatches(c.i,pid)){DFT.bl[c.team][c.i]=c.x;draftNext();return}
+    if(c.t=='dblind'){blindSet(c.team,+c.i,c.x,pid);return}
     if(c.t=='dlock'){blindLock(c.team);return}
     if(c.t=='drev'){draftRevealNext();return}
-    if(c.t=='dpick'){const s=DFT.st[DFT.i];if(s&&seatMatches(draftSlotOwner(DFT,s),pid)){draftDo(c.x)}return}
+    if(c.t=='dpick'){draftDo(c.x,pid);return}
   }
   if(!S||S.over)return;
   ACT=pid;
