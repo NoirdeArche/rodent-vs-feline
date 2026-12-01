@@ -993,6 +993,13 @@ const ROLE_TASKS = {
   Hacker: ['Control', 'Roamer']
 };
 
+function isEscortOrRoamerRole(role){
+  const tasks=ROLE_TASKS[role]||[];
+  if(tasks.includes('Escort')||tasks.includes('Roamer'))return true;
+  const job=ROLE_JOB[role]||'';
+  return job==='escort'||job==='roamer';
+}
+
 function assignRodentTasks(){
   const R=S.P.filter(q=>q.team=='R'&&!q.done);
   const act=R.filter(q=>!q.pg&&!q.inb);
@@ -1012,7 +1019,6 @@ function assignRodentTasks(){
     return{task,claim,cs,ks,down:downPts,carrier,soloActWithDown};
   }
 
-  // Auto-daftarkan peran Rodent yang bermain di match ke tugasnya (bisa 1 atau 2 tugas)
   const taskOrder=['Carrier','Roamer','Escort','Control'];
   const filledTasks=new Set(carrier?['Carrier']:[]);
 
@@ -1024,7 +1030,6 @@ function assignRodentTasks(){
     return mapJob[job]===tName;
   };
 
-  // Tahap 1: pastikan tiap tugas yang belum terisi mendapat 1 Rodent jika ada yang cocok
   for(const tName of taskOrder){
     if(filledTasks.has(tName))continue;
     const cands=act.filter(q=>!task[q.id]&&eligibleFor(q,tName));
@@ -1038,7 +1043,6 @@ function assignRodentTasks(){
     filledTasks.add(tName);
   }
 
-  // Tahap 2: sisa Rodent (termasuk duplikat tugas) dilempar ke tugas lain agar merata
   const unassigned=act.filter(q=>!task[q.id]);
   for(const q of unassigned){
     const preferred=ROLE_TASKS[q.role]||[];
@@ -1102,25 +1106,76 @@ function targets(p){
   const carrier=raw.carrier||null;
   const soloActWithDown=!!raw.soloActWithDown;
   const myTask=task[p.id]||'Escort';
-  const T=[],FD=threatDist(),actCount=S.P.filter(r=>r.team=='R'&&!r.pg&&!r.inb&&!r.done).length,th=actCount<=1?10:8;
+  const T=[],FD=threatDist();
+  const actAll=S.P.filter(r=>r.team=='R'&&!r.pg&&!r.inb&&!r.done);
+  const actCount=actAll.length;
+  const th=actCount<=1?10:8;
   const safeDown=down.filter(([x,y])=>FD[y]&&FD[y][x]>=th);
   const anyDown=down;
   const basePt=validPt(RB)?[RB]:[];
 
-  if(p.cake){
-    if(S.portal)T.push(S.portal.c.filter((c,i)=>validPt(c)&&tpGood(p,S.portal.c[1-i])).map(c=>[c[0],c[1]]));
-    const doorPlan=chooseDoorPlan(p,basePt,ks);
-    if(doorPlan){
-      if(doorPlan.needOutsideKey&&doorPlan.keys.length)T.push(doorPlan.keys);
-      if(doorPlan.door&&!doorPlan.door.o&&p.key&&validPt([doorPlan.door.x,doorPlan.door.y]))T.push([[doorPlan.door.x,doorPlan.door.y]]);
+  const teamHasCake=!!S.cakeAcquired||S.delivered>0||S.P.some(q=>q.team=='R'&&q.cake&&!q.done);
+  const someInBase=S.P.some(q=>q.team=='R'&&q.inb&&!q.done);
+  const cakeDeliveredOrOpen=S.delivered>=S.need||cakeOpen();
+
+  const activeEscortOrRoamer=actAll.filter(r=>isEscortOrRoamerRole(r.role));
+  const canRescueThis=activeEscortOrRoamer.length>0?isEscortOrRoamerRole(p.role):true;
+
+  const pushPortalIfGood=()=>{
+    if(S.portal){
+      const pt=S.portal.c.filter((c,i)=>validPt(c)&&tpGood(p,S.portal.c[1-i])).map(c=>[c[0],c[1]]);
+      if(pt.length)T.push(pt);
     }
+  };
+  const pushDoorPlan=goalList=>{
+    const dp=chooseDoorPlan(p,goalList,ks);
+    if(!dp)return;
+    if(dp.needOutsideKey&&dp.keys.length)T.push(dp.keys);
+    if(dp.door&&!dp.door.o&&p.key&&validPt([dp.door.x,dp.door.y]))T.push([[dp.door.x,dp.door.y]]);
+  };
+
+  // 1. Jika membawa Kue atau tim sudah mengambil/memegang Kue: semua callback ke Markas secara aman
+  if(p.cake||teamHasCake){
+    pushPortalIfGood();
+    if(!p.cake&&anyDown.length&&canRescueThis&&!cakeDeliveredOrOpen){
+      T.push(safeDown.length?safeDown:anyDown);
+    }
+    pushDoorPlan(basePt);
     if(basePt.length)T.push(basePt);
-    if(keyBetter(p,basePt)&&ks.length)T.unshift(ks);
     return T.filter(arr=>arr&&arr.length);
   }
 
+  // 2. Jika Kue sudah disetor / Markas terbuka: fokus masuk Markas, kecuali ada yang pingsan & boleh diselamatkan
+  if(cakeDeliveredOrOpen){
+    pushPortalIfGood();
+    if(anyDown.length&&canRescueThis){
+      T.push(safeDown.length?safeDown:anyDown);
+    }
+    pushDoorPlan(basePt);
+    if(basePt.length)T.push(basePt);
+    if(someInBase&&!canRescueThis){
+      const gSpots=baseGuardSpots().filter(validPt);
+      if(gSpots.length)T.push(gSpots);
+    }
+    return T.filter(arr=>arr&&arr.length);
+  }
+
+  // 3. Jika ada yang pingsan dan sebagian sudah di Markas (sebelum Kue disetor)
+  if(anyDown.length&&someInBase){
+    pushPortalIfGood();
+    if(canRescueThis){
+      T.push(safeDown.length?safeDown:anyDown);
+    }else{
+      const gSpots=baseGuardSpots().filter(validPt);
+      if(gSpots.length)T.push(gSpots);
+      if(basePt.length)T.push(basePt);
+    }
+    return T.filter(arr=>arr&&arr.length);
+  }
+
+  // 4. Solo rescue bila hanya 1 Rodent aktif dan ada yang pingsan
   if(soloActWithDown){
-    if(S.portal)T.push(S.portal.c.filter((c,i)=>validPt(c)&&tpGood(p,S.portal.c[1-i])).map(c=>[c[0],c[1]]));
+    pushPortalIfGood();
     if(anyDown.length)T.push(anyDown);
     if(cs.length)T.push(cs);
     if(keyBetter(p,anyDown.length?anyDown:(cs.length?cs:basePt))&&ks.length)T.unshift(ks);
@@ -1128,8 +1183,8 @@ function targets(p){
     return T.filter(arr=>arr&&arr.length);
   }
 
-  if(S.portal)T.unshift(S.portal.c.filter((c,i)=>validPt(c)&&tpGood(p,S.portal.c[1-i])).map(c=>[c[0],c[1]]));
-
+  // 5. Fase normal sebelum Kue diambil tim
+  pushPortalIfGood();
   const nearCakes=cs.filter(([cx,cy])=>bfs([[cx,cy]],p)[p.y]?.[p.x]<=5);
   if(nearCakes.length)T.unshift(nearCakes);
 
