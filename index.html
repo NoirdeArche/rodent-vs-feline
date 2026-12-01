@@ -941,6 +941,24 @@ function escortSpotsForCarrier(carrier){
   return cand.length?cand.slice(0,6).map(c=>[c.x,c.y]):baseGuardSpots();
 }
 
+// Contoh: 1 peran boleh masuk ke 1 atau 2 tugas untuk variasi
+const ROLE_TASKS = {
+  Thief: ['Carrier', 'Roamer'],
+  Rider: ['Carrier', 'Escort'],
+  Teleporter: ['Carrier', 'Roamer'],
+  Survivor: ['Roamer', 'Carrier'],
+  Knight: ['Roamer', 'Escort'],
+  Whisperer: ['Roamer', 'Escort'],
+  Soulmancer: ['Roamer', 'Escort'],
+  Guardian: ['Escort'],
+  Wrestler: ['Escort', 'Roamer'],
+  Cleric: ['Escort'],
+  Sheriff: ['Escort'],
+  Sweetheart: ['Escort'],
+  Engineer: ['Control', 'Escort'],
+  Hacker: ['Control', 'Roamer']
+};
+
 function assignRodentTasks(){
   const R=S.P.filter(q=>q.team=='R'&&!q.done);
   const act=R.filter(q=>!q.pg&&!q.inb);
@@ -952,9 +970,6 @@ function assignRodentTasks(){
   const downPts=down.map(q=>[q.x,q.y]);
   const carrier=act.find(q=>q.cake)||null;
   const soloActWithDown=act.length===1&&down.length>0;
-  const controlRoles=new Set(['Engineer','Hacker']);
-  const escortRoles=new Set(['Guardian','Wrestler','Cleric','Sheriff','Sweetheart','Rider']);
-  const roamerRoles=new Set(['Knight','Whisperer','Thief','Survivor','Soulmancer']);
 
   if(carrier)task[carrier.id]='Carrier';
 
@@ -963,35 +978,53 @@ function assignRodentTasks(){
     return{task,claim,cs,ks,down:downPts,carrier,soloActWithDown};
   }
 
-  let roamerCount=0;
-  let controlCount=0;
+  // Auto-daftarkan peran Rodent yang bermain di match ke tugasnya (bisa 1 atau 2 tugas)
+  const taskOrder=['Carrier','Roamer','Escort','Control'];
+  const filledTasks=new Set(carrier?['Carrier']:[]);
 
-  if(!carrier){
-    const carrierCands=act.filter(q=>!task[q.id]&&ROLE_JOB[q.role]=='carrier');
-    const pool=carrierCands.length?carrierCands:act.filter(q=>!task[q.id]&&!controlRoles.has(q.role));
-    const finalPool=pool.length?pool:act;
-    let best=null,bestD=1e9;
-    finalPool.forEach(q=>{
-      const d=cs.length?bfs(cs,q)[q.y][q.x]:bfs([[RB]],q)[q.y][q.x];
-      if(d<bestD){bestD=d;best=q}
+  const eligibleFor=(q,tName)=>{
+    const list=ROLE_TASKS[q.role];
+    if(list&&list.length)return list.includes(tName);
+    const job=ROLE_JOB[q.role]||'escort';
+    const mapJob={carrier:'Carrier',roamer:'Roamer',escort:'Escort',control:'Control'};
+    return mapJob[job]===tName;
+  };
+
+  // Tahap 1: pastikan tiap tugas yang belum terisi mendapat 1 Rodent jika ada yang cocok
+  for(const tName of taskOrder){
+    if(filledTasks.has(tName))continue;
+    const cands=act.filter(q=>!task[q.id]&&eligibleFor(q,tName));
+    if(!cands.length)continue;
+    cands.sort((a,b)=>{
+      const da=cs.length?bfs(cs,a)[a.y][a.x]:bfs([[RB]],a)[a.y][a.x];
+      const db=cs.length?bfs(cs,b)[b.y][b.x]:bfs([[RB]],b)[b.y][b.x];
+      return da-db;
     });
-    if(best)task[best.id]='Carrier';
+    task[cands[0].id]=tName;
+    filledTasks.add(tName);
   }
 
-  act.filter(q=>!task[q.id]&&escortRoles.has(q.role)).forEach(q=>{task[q.id]='Escort'});
-  act.filter(q=>!task[q.id]&&roamerRoles.has(q.role)).forEach(q=>{
-    if(roamerCount<2){task[q.id]='Roamer';roamerCount++}
-    else task[q.id]='Escort';
-  });
-  act.filter(q=>!task[q.id]&&controlRoles.has(q.role)).forEach(q=>{
-    if(controlCount<2){task[q.id]='Control';controlCount++}
-    else task[q.id]='Escort';
-  });
-  act.forEach(q=>{
-    if(!task[q.id])task[q.id]=carrier?'Escort':'Roamer';
-  });
+  // Tahap 2: sisa Rodent (termasuk duplikat tugas) dilempar ke tugas lain agar merata
+  const unassigned=act.filter(q=>!task[q.id]);
+  for(const q of unassigned){
+    const preferred=ROLE_TASKS[q.role]||[];
+    const altFromPrefs=preferred.find(tName=>tName!=='Carrier'||!filledTasks.has('Carrier'));
+    const openTask=taskOrder.find(tName=>!filledTasks.has(tName));
+    if(altFromPrefs&&!filledTasks.has(altFromPrefs)){
+      task[q.id]=altFromPrefs;
+      filledTasks.add(altFromPrefs);
+    }else if(openTask){
+      task[q.id]=openTask;
+      filledTasks.add(openTask);
+    }else if(preferred.length){
+      task[q.id]=preferred[preferred.length-1];
+    }else{
+      task[q.id]=carrier?'Escort':'Roamer';
+    }
+  }
 
-  return{task,claim,cs,ks,down:downPts,carrier,soloActWithDown};
+  const assignedCarrier=carrier||act.find(q=>task[q.id]=='Carrier')||null;
+  return{task,claim,cs,ks,down:downPts,carrier:assignedCarrier,soloActWithDown};
 }
 
 function chooseDoorPlan(p,goalSrc,ks){
@@ -2048,7 +2081,7 @@ function drive(){
       if(a){
         runAb(a);
         if(S.over)return;
-        if(S.phase===prevPhase&&S.cur===prevCur&&S.steps===prevSteps)doRoll();
+        if(S.cur===prevCur&&S.phase===prevPhase&&S.steps===prevSteps)doRoll();
         return;
       }
       doRoll();
@@ -2083,7 +2116,7 @@ function drive(){
     }else{
       endTurn();
     }
-  },S.phase=='roll'?450:220);
+  },S.phase=='roll'?350:180);
 }
 function ui(){if(!S)return;if(window.HOSTING)bcast();const p=cp();
  $('turn').innerHTML=S.over?'<b>🏆 '+S.over+' menang dalam '+S.round+' ronde! · Kue tersetor '+S.delivered+'/'+S.need+'</b>':'Ronde '+S.round+' · Giliran <span class="tag" style="background:'+p.col+'">'+p.name+'</span> '+(p.ai?'(AI)':'(Manusia)');
