@@ -666,7 +666,7 @@ function startTurn(){const p=cp();S.last=null;S.bonus=false;S.bonusUsed=false;S.
  if(p.pg){if(((p.role=='Survivor'&&!p.seal)||p.team=='F')&&rnd(6)>=(p.buff==3?4:5)){p.pg=false;log('💪 '+p.name+' bangkit (Courage)!')}else{log(p.name+' Pingsan, giliran dilewati.');return false}}
  if(p.stun>0){p.stun--;log(p.name+' terkena Stun, giliran dilewati.');return false}
  if(p.imm>0)p.imm--;if(p.inb&&!cakeOpen()){p.inb=false;log('🏠 Markas tertutup: '+p.name+' harus keluar lagi.')}if(p.inb){if(p.ai){const want=rescueGood(p)||moreCake(p);if(want&&(baseSafe()||(p.pre=rnd(6))>=5))p.inb=false;else{p.pre=0;if(p.role=='Engineer'){const a=acts(p)[0];if(a)a.run()}return false}}else{S.phase='base';return true}}
- if(p.team=='F')capture(p);return !S.over||true}
+ if(p.team=='F')capture(p);return !S.over}
 function capture(f){S.P.forEach(r=>{if(r.team=='R'&&(!r.pg||r.sb)&&!r.done&&!r.inb&&r.x==f.x&&r.y==f.y){if(r.sb){const q=r.sb;r.sb=null;q.pg=true;q.ctl=null;q.ai=q.ai0;log('🐱 '+f.name+' menangkap tubuh '+r.name+'! Roh terputus.');return}if(r.role=='Knight'&&r.sh!=S.round){r.sh=S.round;if(rnd(6)<=3){log('🛡 '+r.name+' menangkis '+f.name+' (Shield)!');return}}if(r.role=='Wrestler'&&(r.dk||{})[f.id]!=S.round){duel(r,f);return}if(evade(r,f))return;r.pg=true;log('🐱 '+f.name+' menangkap '+r.name+'!')}});win()}
 function flee(r,f,n=3){for(let i=0;i<n;i++){const m=DIRS.map(([a,b])=>({x:r.x+a,y:r.y+b})).filter(m=>passable(r,m.x,m.y)&&!(m.x==f.x&&m.y==f.y)).sort((a,b)=>(Math.abs(b.x-f.x)+Math.abs(b.y-f.y))-(Math.abs(a.x-f.x)+Math.abs(a.y-f.y)));if(m[0]){r.x=m[0].x;r.y=m[0].y}}}
 function los(p,n){const o=[];for(const[a,b]of DIRS)for(let i=1;i<=n;i++){const x=p.x+a*i,y=p.y+b*i,d=doorAt(x,y);if(ch(x,y)=='#'||d&&!d.o||p.team=='F'&&ch(x,y)=='T')break;S.P.forEach(q=>{if(q!==p&&!q.done&&q.x==x&&q.y==y)o.push(q)})}return o}
@@ -974,7 +974,7 @@ function chooseDoorPlan(p,goalSrc,ks){
   if(!allDoors.length)return null;
   const best=allDoors[0];
   if(best.d&&!best.d.o&&!p.key&&ks&&ks.length){
-    const kSorted=ks.slice().sort((a,b)=>(bfs([[a]],p)[p.y]?.[p.x]??1e9)-(bfs([[b]],p)[p.y]?.[p.x]??1e9));
+    const kSorted = ks.slice().sort((a, b) => (bfs([a], p)[p.y]?.[p.x] ?? 1e9) - (bfs([b], p)[p.y]?.[p.x] ?? 1e9));
     return{door:best.d,needOutsideKey:true,keys:kSorted};
   }
   return{door:best.d,needOutsideKey:false,keys:ks||[]};
@@ -1897,7 +1897,30 @@ function aiMove(p){const L=legal(p);if(!L.length)return null;
  }
  return L[0]}
 function drive(){if(window.MIRROR){ui();draw();return}if(S&&S.pend&&S.pend.length&&!S.ctl&&!S.over){procPend();return}clearTimeout(timer);ui();draw();if(!S||S.over)return;const p=actor();
- if(p.ai)timer=setTimeout(()=>{if(S.phase=='roll'){const rActs=acts(p);const a=p.team=='R'?bestRodentAct(p,rActs):rActs[0];const prevPhase=S.phase;if(a){runAb(a);if(S.phase===prevPhase&&!S.over)doRoll();return}doRoll()}else if(S.phase=='ctl'){const c=S.ctl,t=c.t,g=c.goal||c.by,fr=c.flee||g,D=bfs([[fr.x,fr.y]],t),sg=c.flee?-1:1,L=legal(t).sort((a,b)=>sg*(D[a.y][a.x]-D[b.y][b.x]));L[0]?step(t,L[0].x,L[0].y):endCtl()}else if(S.phase=='end'){const eActs=acts(p);const a=p.team=='R'?bestRodentAct(p,eActs):eActs[0];const prevPhase=S.phase;if(a){runAb(a);if(S.phase===prevPhase&&!S.over)endTurn()}else endTurn()}else{const mActs=acts(p).filter(a=>a.tp||/Vacuum|Lasso|Telan|Pindahkan|Duel|Bangkitkan|Tembak/.test(a.label));const tp=p.team=='R'?bestRodentAct(p,mActs):mActs[0];if(tp){runAb(tp);return}const m=aiMove(p);m?step(p,m.x,m.y):endTurn()}},S.phase=='roll'?500:260)}
+if(p.ai)timer=setTimeout(()=>{
+ if(S.phase=='roll'){
+  const rActs=acts(p).filter(act=>!act._tried);
+  const a=p.team=='R'?bestRodentAct(p,rActs):rActs[0];
+  const prevPhase=S.phase,prevCur=S.cur;
+  if(a){a._tried=true;runAb(a);if(S.phase===prevPhase&&S.cur===prevCur&&!S.over)doRoll();return}
+  doRoll();
+ }else if(S.phase=='ctl'){
+  const c=S.ctl,t=c.t,g=c.goal||c.by,fr=c.flee||g,D=bfs([[fr.x,fr.y]],t),sg=c.flee?-1:1,L=legal(t).sort((a,b)=>sg*(D[a.y][a.x]-D[b.y][b.x]));
+  L[0]?step(t,L[0].x,L[0].y):endCtl();
+ }else if(S.phase=='end'){
+  const eActs=acts(p).filter(act=>!act._tried);
+  const a=p.team=='R'?bestRodentAct(p,eActs):eActs[0];
+  const prevPhase=S.phase,prevCur=S.cur;
+  if(a){a._tried=true;runAb(a);if(S.phase===prevPhase&&S.cur===prevCur&&!S.over)endTurn()}
+  else endTurn();
+ }else{
+  const mActs=acts(p).filter(act=>!act._tried&&(act.tp||/Vacuum|Lasso|Telan|Pindahkan|Duel|Bangkitkan|Tembak/.test(act.label)));
+  const tp=p.team=='R'?bestRodentAct(p,mActs):mActs[0];
+  if(tp){tp._tried=true;runAb(tp);return}
+  const m=aiMove(p);
+  m?step(p,m.x,m.y):endTurn();
+ }
+},S.phase=='roll'?500:260)}
 function ui(){if(!S)return;if(window.HOSTING)bcast();const p=cp();
  $('turn').innerHTML=S.over?'<b>🏆 '+S.over+' menang dalam '+S.round+' ronde! · Kue tersetor '+S.delivered+'/'+S.need+'</b>':'Ronde '+S.round+' · Giliran <span class="tag" style="background:'+p.col+'">'+p.name+'</span> '+(p.ai?'(AI)':'(Manusia)');
  $('roll').disabled=!!S.over||p.ai||!mine()||S.phase!='roll';$('dice').textContent=S.roll||'–';
