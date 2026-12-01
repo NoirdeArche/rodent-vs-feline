@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="id"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Rodent vs Feline – Prototype (2.6)</title>
+<title>Rodent vs Feline – Prototype (2.7)</title>
 <style>
 :root{box-sizing:border-box;--bg:#faf7f0;--fg:#2a2118;--card:#fff;--bd:#d9cfbf;--ac:#c0392b;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1c1814;--fg:#eee6d8;--card:#2a241d;--bd:#4a4034;color-scheme:dark}}
@@ -208,11 +208,19 @@ Object.assign(INFO,{Thief:'Evasion: saat akan tertangkap atau terkena kemampuan 
 Object.assign(TM,{Sentinel:'Recall AWAL · Alarm pasif (saat Rodent memicu jebakan)',Hacker:'AWAL giliran (kecuali di Markas) · klik Pintu / Terowongan / Jebakan mana pun'});
 const CT={Thief:['Cowboy','Sniper','Rangers','Hookmaster','Arbiter'],Guardian:['Cowboy','Sniper','Rangers','Blackhole','Hypnotist'],Wrestler:['Kitten','Glutony','Runner','Warper'],Knight:['Runner','Kitten','Cowboy','Glutony'],Sheriff:['Runner','Cowboy','Glutony','Kitten'],Hacker:['Maid','Kitten','Sentinel'],Engineer:['Sentinel','Kitten'],Teleporter:['Maid','Warper','Glutony','Sentinel'],Cleric:['Sniper','Rangers','Warper','Glutony'],Survivor:['Warper','Glutony','Sniper'],Soulmancer:['Warper','Glutony','Arbiter'],Whisperer:['Runner','Hookmaster','Cowboy','Hypnotist'],Rider:['Maid','Hookmaster','Blackhole'],Sweetheart:['Arbiter','Glutony'],Arbiter:['Cleric','Sheriff','Wrestler','Knight','Hacker','Engineer','Teleporter','Soulmancer','Sweetheart','Whisperer','Guardian'],Sniper:['Rider','Engineer','Hacker','Wrestler','Knight'],Glutony:['Cleric','Survivor','Soulmancer','Sweetheart','Teleporter'],Warper:['Cleric','Survivor','Soulmancer'],Maid:['Hacker','Teleporter','Rider','Engineer'],Blackhole:['Rider','Guardian','Whisperer'],Hypnotist:['Wrestler','Knight','Sheriff'],Hookmaster:['Rider','Thief','Teleporter'],Cowboy:['Engineer','Cleric','Hacker'],Rangers:['Cleric','Engineer','Hacker','Teleporter'],Runner:['Rider','Teleporter'],Kitten:['Engineer','Teleporter','Hacker'],Sentinel:['Engineer','Hacker','Survivor']},STR={Arbiter:1.5,Glutony:1,Sniper:1,Cleric:1,Guardian:1,Thief:.5,Hacker:.5,Rangers:.5};
 const ROLE_JOB={
-  Thief:'carrier',Rider:'carrier',Teleporter:'carrier',Survivor:'roamer',
-  Knight:'roamer',Whisperer:'roamer',Soulmancer:'roamer',
+  Thief:'carrier',Rider:'carrier',Teleporter:'carrier',
+  Survivor:'roamer',Knight:'roamer',Whisperer:'roamer',Soulmancer:'roamer',
   Guardian:'escort',Wrestler:'escort',Cleric:'escort',Sheriff:'escort',Sweetheart:'escort',
   Engineer:'control',Hacker:'control'
 };
+const RODENT_PICK_PRIORITY=[
+  ['carrier'],
+  ['escort','roamer'],
+  ['roamer','escort'],
+  ['control'],
+  ['escort','control'],
+  ['roamer']
+];
 const ROLE_SYNERGY={
   Thief:['Engineer','Hacker','Guardian','Sweetheart'],
   Rider:['Engineer','Hacker','Cleric','Guardian'],
@@ -811,6 +819,49 @@ function knightActiveAllyNear(p,x,y){
   return S.P.some(q=>q!==p&&q.team=='R'&&!q.pg&&!q.inb&&!q.done&&(q.x==x||q.y==y)&&Math.abs(q.x-x)+Math.abs(q.y-y)<=3);
 }
 
+function getAllTunnelCells(){
+  const list=[];
+  for(let y=1;y<N-1;y++)for(let x=1;x<N-1;x++){
+    if(ch(x,y)=='T'&&!(S.patch&&S.patch.has(x+','+y)))list.push([x,y]);
+  }
+  return list;
+}
+
+function roamerTunnelSpots(p){
+  const FD=threatDist();
+  const tunnels=getAllTunnelCells();
+  if(!tunnels.length)return [[RB[0],RB[1]]];
+  const DFromP=dmap(p,14,true);
+  const ideal=[];
+  const fallback=[];
+  tunnels.forEach(([x,y])=>{
+    const dStep=DFromP[y]?.[x]??99;
+    const fSafe=FD[y]?.[x]??0;
+    const isCurrent=(x===p.x&&y===p.y);
+    if(!isCurrent&&dStep>=2&&dStep<=9&&fSafe>=3){
+      ideal.push({x,y,score:fSafe*1.5-Math.abs(dStep-5)*1.2});
+    }else if(!isCurrent&&fSafe>=2){
+      fallback.push({x,y,score:fSafe-dStep*0.4});
+    }
+  });
+  if(ideal.length){
+    ideal.sort((a,b)=>b.score-a.score);
+    return ideal.slice(0,6).map(o=>[o.x,o.y]);
+  }
+  if(fallback.length){
+    fallback.sort((a,b)=>b.score-a.score);
+    return fallback.slice(0,5).map(o=>[o.x,o.y]);
+  }
+  const safeCells=[];
+  for(let y=1;y<N-1;y++)for(let x=1;x<N-1;x++){
+    if((ch(x,y)=='.'||ch(x,y)=='T')&&(FD[y]?.[x]??0)>=5){
+      safeCells.push({x,y,score:FD[y][x]});
+    }
+  }
+  safeCells.sort((a,b)=>b.score-a.score);
+  return safeCells.length?safeCells.slice(0,6).map(o=>[o.x,o.y]):[[RB[0],RB[1]]];
+}
+
 function tunnelSpots(p){
   const FD=threatDist(),spots=[];
   for(let y=1;y<N-1;y++)for(let x=1;x<N-1;x++){
@@ -867,7 +918,7 @@ function assignRodentTasks(){
   const carrier=act.find(q=>q.cake)||null;
   const soloActWithDown=act.length===1&&down.length>0;
   const controlRoles=new Set(['Engineer','Hacker']);
-  const escortRoles=new Set(['Guardian','Wrestler','Cleric','Sweetheart','Rider']);
+  const escortRoles=new Set(['Guardian','Wrestler','Cleric','Sheriff','Sweetheart','Rider']);
   const roamerRoles=new Set(['Knight','Whisperer','Thief','Survivor','Soulmancer']);
 
   if(carrier)task[carrier.id]='Carrier';
@@ -877,43 +928,41 @@ function assignRodentTasks(){
     return{task,claim,cs,ks,down:downPts,carrier,soloActWithDown};
   }
 
-  act.filter(q=>!task[q.id]&&controlRoles.has(q.role)).forEach(q=>{task[q.id]='Control'});
-  act.filter(q=>!task[q.id]&&roamerRoles.has(q.role)).forEach(q=>{task[q.id]='Roamer'});
-
-  const escortCandidates=act.filter(q=>!task[q.id]&&escortRoles.has(q.role)).sort((a,b)=>{
-    const refP=carrier||act[0];
-    if(!refP)return 0;
-    return (Math.abs(a.x-refP.x)+Math.abs(a.y-refP.y))-(Math.abs(b.x-refP.x)+Math.abs(b.y-refP.y));
-  });
-  const needEscorts=carrier?Math.max(1,act.length-1):(downPts.length?1:0);
-  escortCandidates.slice(0,needEscorts).forEach(q=>{task[q.id]='Escort'});
+  let roamerCount=0;
+  let controlCount=0;
 
   if(!carrier){
-    const freeAct=act.filter(q=>!task[q.id]);
-    const pool=freeAct.length?freeAct:act.filter(q=>q.role!='Knight');
-    const cands=pool.length?pool:act;
+    const carrierCands=act.filter(q=>!task[q.id]&&ROLE_JOB[q.role]=='carrier');
+    const pool=carrierCands.length?carrierCands:act.filter(q=>!task[q.id]&&!controlRoles.has(q.role));
+    const finalPool=pool.length?pool:act;
     let best=null,bestD=1e9;
-    cands.forEach(q=>{
+    finalPool.forEach(q=>{
       const d=cs.length?bfs(cs,q)[q.y][q.x]:bfs([[RB]],q)[q.y][q.x];
-      const bias=(q.role=='Thief'||q.role=='Rider'||q.role=='Teleporter')?-2:0;
-      if(d+bias<bestD){bestD=d+bias;best=q}
+      if(d<bestD){bestD=d;best=q}
     });
     if(best)task[best.id]='Carrier';
   }
 
-  act.forEach(q=>{
-    if(!task[q.id]){
-      if(carrier)task[q.id]='Escort';
-      else task[q.id]='Roamer';
-    }
+  act.filter(q=>!task[q.id]&&escortRoles.has(q.role)).forEach(q=>{task[q.id]='Escort'});
+  act.filter(q=>!task[q.id]&&roamerRoles.has(q.role)).forEach(q=>{
+    if(roamerCount<2){task[q.id]='Roamer';roamerCount++}
+    else task[q.id]='Escort';
   });
+  act.filter(q=>!task[q.id]&&controlRoles.has(q.role)).forEach(q=>{
+    if(controlCount<2){task[q.id]='Control';controlCount++}
+    else task[q.id]='Escort';
+  });
+  act.forEach(q=>{
+    if(!task[q.id])task[q.id]=carrier?'Escort':'Roamer';
+  });
+
   return{task,claim,cs,ks,down:downPts,carrier,soloActWithDown};
 }
 
 function roamSpots(p){
+  const tSp=roamerTunnelSpots(p);
+  if(tSp.length)return tSp;
   const spots=[];
-  const nearBase=[[RB[0]-3,RB[1]],[RB[0]+3,RB[1]],[RB[0],RB[1]-3],[RB[0],RB[1]+3],[RB[0]-4,RB[1]-2],[RB[0]+4,RB[1]+2]];
-  nearBase.forEach(([x,y])=>{if(ch(x,y)=='.'||ch(x,y)=='T')spots.push([x,y])});
   for(let y=2;y<N-2;y+=4)for(let x=2;x<N-2;x+=4)if(ch(x,y)=='.'||ch(x,y)=='T')spots.push([x,y]);
   return spots.length?spots:[[RB[0],RB[1]]];
 }
@@ -921,7 +970,7 @@ function roamSpots(p){
 function targets(p){
   if(p.team=='F')return fTargets(p);
   const{task,cs,ks,down,carrier,soloActWithDown}=assignRodentTasks();
-  const myTask=task[p.id]||'Roamer';
+  const myTask=task[p.id]||'Escort';
   const T=[],FD=threatDist(),actCount=S.P.filter(r=>r.team=='R'&&!r.pg&&!r.inb&&!r.done).length,th=actCount<=1?10:8;
   const safeDown=down.filter(([x,y])=>FD[y][x]>=th);
   const anyDown=down;
@@ -944,54 +993,30 @@ function targets(p){
 
   if(S.portal)T.unshift(S.portal.c.filter((c,i)=>tpGood(p,S.portal.c[1-i])).map(c=>[c[0],c[1]]));
 
+  if(myTask=='Roamer'){
+    if(safeDown.length)T.push(safeDown);
+    T.push(roamerTunnelSpots(p));
+    if(cakeOpen()&&S.delivered<S.need&&cs.length)T.push(cs);
+    T.push([RB]);
+    return T.filter(arr=>arr&&arr.length);
+  }
+
   if(carrier){
     const dCarrierBase=bfs([[RB]],carrier)[carrier.y]?.[carrier.x]??99;
-    if(dCarrierBase<=6){
-      T.push(baseGuardSpots(),[RB]);
-      return T.filter(arr=>arr&&arr.length);
-    }
-    if(myTask=='Escort'||myTask=='Control'||myTask=='Roamer'){
-      T.push(escortSpotsForCarrier(carrier),baseGuardSpots(),[RB]);
-      return T.filter(arr=>arr&&arr.length);
-    }
-  }
-
-  if(p.role=='Teleporter'&&p.cd==0&&!S.portal&&safeDown.length&&ch(p.x,p.y)!='T'){
-    const tSp=tunnelSpots(p);
-    if(tSp.length)T.unshift(tSp);
-  }
-
-  if(p.role=='Hacker'&&!S.used&&!atBase(p)&&(hasMaidOrKittenFeline()||FD[p.y][p.x]<=5)&&ch(p.x,p.y)!='T'){
-    const tSp=tunnelSpots(p);
-    if(tSp.length)T.unshift(tSp);
-  }
-
-  if(myTask=='Carrier'){
     if(cs.length)T.push(cs);
     if(keyBetter(p,cs.length?cs:[[RB]])&&ks.length)T.unshift(ks);
-    if(safeDown.length)T.push(safeDown);
-    T.push(ks,S.doors.filter(d=>!d.o).map(d=>[d.x,d.y]),[RB]);
+    if(dCarrierBase<=6){
+      T.push(baseGuardSpots(),[RB]);
+    }else{
+      T.push(escortSpotsForCarrier(carrier),baseGuardSpots(),[RB]);
+    }
     return T.filter(arr=>arr&&arr.length);
   }
 
-  if(myTask=='Escort'){
-    if(safeDown.length)T.push(safeDown);
-    if(cs.length)T.push(cs);
-    T.push(baseGuardSpots(),[RB]);
-    return T.filter(arr=>arr&&arr.length);
-  }
-
-  if(myTask=='Control'){
-    if(safeDown.length)T.push(safeDown);
-    if(ks.length&&!p.key&&S.doors.some(d=>!d.o))T.push(ks);
-    if(cs.length)T.push(cs);
-    T.push(baseGuardSpots(),roamSpots(p));
-    return T.filter(arr=>arr&&arr.length);
-  }
-
+  if(cs.length)T.push(cs);
+  if(keyBetter(p,cs.length?cs:[[RB]])&&ks.length)T.unshift(ks);
   if(safeDown.length)T.push(safeDown);
-  if(cakeOpen()&&S.delivered<S.need&&cs.length)T.push(cs);
-  T.push(baseGuardSpots(),roamSpots(p),anyDown,cs,[RB]);
+  T.push(ks,S.doors.filter(d=>!d.o).map(d=>[d.x,d.y]),baseGuardSpots(),[RB]);
   return T.filter(arr=>arr&&arr.length);
 }
 
@@ -1010,7 +1035,7 @@ function bestRodentAct(p,list){
     else if(/Duel|Sword|Bow|Tembak/.test(lbl))s+=(soloRescue?25:75);
     else if(/Retas Terowongan/.test(lbl))s+=(soloRescue?-40:(hasMaidOrKittenFeline()?115:65));
     else if(/Retas Pintu/.test(lbl))s+=70;
-    else if(/Retas Jebakan|Matikan jebakan/.test(lbl))s+=(soloRescue?-30:55);
+    else if(/Retas Jebakan|Matikan jebakan/.test(lbl))s+=(soloRescue?-30:70);
     else if(/Pilih .* jadi Partner/.test(lbl)){
       if(/Cleric|Engineer|Hacker|Guardian|Rider|Thief/.test(lbl))s+=65;
       else s+=35;
@@ -1271,31 +1296,39 @@ function renderMirrorDraft(D){
   DFT=normalizeDraftObj(D);
   $('draft').innerHTML=renderMirrorDraftHTML(DFT);
 }
+function rodentPickSlotStep(D){
+  const rodentPicksSoFar=D.st.slice(0,D.i).filter(st=>st.k=='p'&&st.tm=='R').length;
+  return Math.min(rodentPicksSoFar,RODENT_PICK_PRIORITY.length-1);
+}
 function draftScore(x,s,D){
   const tm=s.k=='p'?s.tm:s.by;
   const mine=Object.entries(D.pk).filter(([i])=>(+i<D.r?'R':'F')==tm).map(e=>e[1]);
   const opp=Object.entries(D.pk).filter(([i])=>(+i<D.r?'R':'F')!=tm).map(e=>e[1]);
   const pot=pickBanPotential(x,s,D);
   const histPen=recentRolePenalty(x);
-  let v=(Math.random()-.35)*1.15;
+  let v=(Math.random()-.25)*0.85;
   if(s.k=='p'){
-    opp.forEach(o=>{if((CT[x]||[]).includes(o))v+=2.4;if((CT[o]||[]).includes(x))v-=2.1});
-    v+=pot*0.55-histPen;
+    opp.forEach(o=>{if((CT[x]||[]).includes(o))v+=2.1;if((CT[o]||[]).includes(x))v-=1.8});
+    v+=pot*0.5-histPen*0.75;
     if(tm=='R'){
-      mine.forEach(m=>{if((ROLE_SYNERGY[x]||[]).includes(m)||(ROLE_SYNERGY[m]||[]).includes(x))v+=1.65});
+      mine.forEach(m=>{if((ROLE_SYNERGY[x]||[]).includes(m)||(ROLE_SYNERGY[m]||[]).includes(x))v+=1.4});
       const job=ROLE_JOB[x];
-      const existingJobs=new Set(mine.map(m=>ROLE_JOB[m]).filter(Boolean));
-      const remainingPicks=D.st.slice(D.i+1).filter(st=>st.k=='p'&&st.tm=='R').length;
-      if(job&&!existingJobs.has(job)){
-        v+=2.4;
-        if(remainingPicks<=1&&(job=='carrier'||job=='control'||job=='escort'))v+=1.5;
-      }else if(job&&existingJobs.has(job)){
-        v-=1.25;
-      }
-      if(!existingJobs.has('control')&&(x=='Engineer'||x=='Hacker')&&remainingPicks<=2)v+=1.5;
-      if(!existingJobs.has('carrier')&&(x=='Thief'||x=='Rider'||x=='Teleporter')&&remainingPicks<=2)v+=1.5;
+      const pickIdx=rodentPickSlotStep(D);
+      const prioList=RODENT_PICK_PRIORITY[pickIdx]||['escort'];
+      const prioRank=prioList.indexOf(job);
+      const countJob=mine.filter(m=>ROLE_JOB[m]==job).length;
+      const countRoam=mine.filter(m=>ROLE_JOB[m]=='roamer').length;
+      const countCtrl=mine.filter(m=>ROLE_JOB[m]=='control').length;
+
+      if(prioRank===0)v+=6.5;
+      else if(prioRank===1)v+=4.2;
+      else v-=3.2;
+
+      if(job=='roamer'&&countRoam>=2)v-=5.5;
+      if(job=='control'&&countCtrl>=2)v-=5.5;
+      if(job=='carrier'&&countJob>=1&&pickIdx>=1)v-=2.2;
     }
-    v+=(STR[x]||0)*0.85;
+    v+=(STR[x]||0)*0.65;
   }else{
     mine.forEach(m=>{if((CT[x]||[]).includes(m))v+=2.1;if((CT[m]||[]).includes(x))v-=0.8});
     v+=pot*0.75-histPen*0.6;
