@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="id"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Rodent vs Feline – Prototype (2.5)</title>
+<title>Rodent vs Feline – Prototype (2.6)</title>
 <style>
 :root{box-sizing:border-box;--bg:#faf7f0;--fg:#2a2118;--card:#fff;--bd:#d9cfbf;--ac:#c0392b;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1c1814;--fg:#eee6d8;--card:#2a241d;--bd:#4a4034;color-scheme:dark}}
@@ -820,20 +820,62 @@ function tunnelSpots(p){
   return spots.slice(0,8);
 }
 
+function baseGuardSpots(){
+  const FD=threatDist(),spots=[];
+  for(let dy=-4;dy<=4;dy++)for(let dx=-4;dx<=4;dx++){
+    const dMan=Math.abs(dx)+Math.abs(dy);
+    if(dMan>=2&&dMan<=4){
+      const x=RB[0]+dx,y=RB[1]+dy;
+      if((ch(x,y)=='.'||ch(x,y)=='T'||ch(x,y)=='R')&&FD[y]?.[x]>=3)spots.push([x,y]);
+    }
+  }
+  spots.sort((a,b)=>(FD[b[1]][b[0]]-FD[a[1]][a[0]])||((Math.abs(a[0]-RB[0])+Math.abs(a[1]-RB[1]))-(Math.abs(b[0]-RB[0])+Math.abs(b[1]-RB[1]))));
+  return spots.length?spots.slice(0,8):[[RB[0],RB[1]]];
+}
+
+function escortSpotsForCarrier(carrier){
+  if(!carrier)return baseGuardSpots();
+  const FD=threatDist();
+  const DBase=bfs([[RB]],carrier);
+  const dToBase=DBase[carrier.y]?.[carrier.x]??99;
+  if(dToBase<=6)return baseGuardSpots();
+  const cand=[];
+  for(let dy=-3;dy<=3;dy++)for(let dx=-3;dx<=3;dx++){
+    const dist=Math.abs(dx)+Math.abs(dy);
+    if(dist>=1&&dist<=3){
+      const x=carrier.x+dx,y=carrier.y+dy;
+      if(ch(x,y)=='.'||ch(x,y)=='T'){
+        const baseGain=(DBase[carrier.y]?.[carrier.x]??99)-(DBase[y]?.[x]??99);
+        const score=baseGain*2+(FD[y]?.[x]??0)*0.5;
+        cand.push({x,y,score});
+      }
+    }
+  }
+  cand.sort((a,b)=>b.score-a.score);
+  return cand.length?cand.slice(0,6).map(c=>[c.x,c.y]):baseGuardSpots();
+}
+
 function assignRodentTasks(){
   const R=S.P.filter(q=>q.team=='R'&&!q.done);
   const act=R.filter(q=>!q.pg&&!q.inb);
+  const down=R.filter(q=>q.pg&&!q.sw);
   const task={};
   const claim={cake:new Set(),key:new Set(),rescue:new Set()};
   const cs=S.cakes.filter(c=>!c.t).map(c=>[c.x,c.y]);
   const ks=S.keys.filter(k=>!k.t).map(k=>[k.x,k.y]);
-  const down=R.filter(q=>q.pg&&!q.sw).map(q=>[q.x,q.y]);
+  const downPts=down.map(q=>[q.x,q.y]);
   const carrier=act.find(q=>q.cake)||null;
+  const soloActWithDown=act.length===1&&down.length>0;
   const controlRoles=new Set(['Engineer','Hacker']);
   const escortRoles=new Set(['Guardian','Wrestler','Cleric','Sweetheart','Rider']);
   const roamerRoles=new Set(['Knight','Whisperer','Thief','Survivor','Soulmancer']);
 
   if(carrier)task[carrier.id]='Carrier';
+
+  if(soloActWithDown){
+    task[act[0].id]='SoloRescue';
+    return{task,claim,cs,ks,down:downPts,carrier,soloActWithDown};
+  }
 
   act.filter(q=>!task[q.id]&&controlRoles.has(q.role)).forEach(q=>{task[q.id]='Control'});
   act.filter(q=>!task[q.id]&&roamerRoles.has(q.role)).forEach(q=>{task[q.id]='Roamer'});
@@ -843,7 +885,7 @@ function assignRodentTasks(){
     if(!refP)return 0;
     return (Math.abs(a.x-refP.x)+Math.abs(a.y-refP.y))-(Math.abs(b.x-refP.x)+Math.abs(b.y-refP.y));
   });
-  const needEscorts=carrier?1:(down.length?1:0);
+  const needEscorts=carrier?Math.max(1,act.length-1):(downPts.length?1:0);
   escortCandidates.slice(0,needEscorts).forEach(q=>{task[q.id]='Escort'});
 
   if(!carrier){
@@ -861,10 +903,11 @@ function assignRodentTasks(){
 
   act.forEach(q=>{
     if(!task[q.id]){
-      task[q.id]=carrier&&act.filter(x=>task[x.id]=='Escort').length<1?'Escort':'Roamer';
+      if(carrier)task[q.id]='Escort';
+      else task[q.id]='Roamer';
     }
   });
-  return{task,claim,cs,ks,down,carrier};
+  return{task,claim,cs,ks,down:downPts,carrier,soloActWithDown};
 }
 
 function roamSpots(p){
@@ -877,7 +920,7 @@ function roamSpots(p){
 
 function targets(p){
   if(p.team=='F')return fTargets(p);
-  const{task,cs,ks,down,carrier}=assignRodentTasks();
+  const{task,cs,ks,down,carrier,soloActWithDown}=assignRodentTasks();
   const myTask=task[p.id]||'Roamer';
   const T=[],FD=threatDist(),actCount=S.P.filter(r=>r.team=='R'&&!r.pg&&!r.inb&&!r.done).length,th=actCount<=1?10:8;
   const safeDown=down.filter(([x,y])=>FD[y][x]>=th);
@@ -890,7 +933,28 @@ function targets(p){
     return T.filter(arr=>arr&&arr.length);
   }
 
+  if(soloActWithDown){
+    if(S.portal)T.push(S.portal.c.filter((c,i)=>tpGood(p,S.portal.c[1-i])).map(c=>[c[0],c[1]]));
+    if(anyDown.length)T.push(anyDown);
+    if(cs.length)T.push(cs);
+    if(keyBetter(p,anyDown.length?anyDown:(cs.length?cs:[[RB]]))&&ks.length)T.unshift(ks);
+    T.push([RB]);
+    return T.filter(arr=>arr&&arr.length);
+  }
+
   if(S.portal)T.unshift(S.portal.c.filter((c,i)=>tpGood(p,S.portal.c[1-i])).map(c=>[c[0],c[1]]));
+
+  if(carrier){
+    const dCarrierBase=bfs([[RB]],carrier)[carrier.y]?.[carrier.x]??99;
+    if(dCarrierBase<=6){
+      T.push(baseGuardSpots(),[RB]);
+      return T.filter(arr=>arr&&arr.length);
+    }
+    if(myTask=='Escort'||myTask=='Control'||myTask=='Roamer'){
+      T.push(escortSpotsForCarrier(carrier),baseGuardSpots(),[RB]);
+      return T.filter(arr=>arr&&arr.length);
+    }
+  }
 
   if(p.role=='Teleporter'&&p.cd==0&&!S.portal&&safeDown.length&&ch(p.x,p.y)!='T'){
     const tSp=tunnelSpots(p);
@@ -911,12 +975,9 @@ function targets(p){
   }
 
   if(myTask=='Escort'){
-    const anchor=carrier&&!carrier.pg&&!carrier.inb?[[carrier.x,carrier.y]]:(safeDown.length?safeDown:(anyDown.length?anyDown:cs));
     if(safeDown.length)T.push(safeDown);
-    if(anchor.length)T.push(anchor);
-    if(cs.length&&(!carrier||carrier.pg))T.push(cs);
-    if(keyBetter(p,cs.length?cs:anchor)&&ks.length)T.push(ks);
-    T.push(anyDown,[RB]);
+    if(cs.length)T.push(cs);
+    T.push(baseGuardSpots(),[RB]);
     return T.filter(arr=>arr&&arr.length);
   }
 
@@ -924,35 +985,32 @@ function targets(p){
     if(safeDown.length)T.push(safeDown);
     if(ks.length&&!p.key&&S.doors.some(d=>!d.o))T.push(ks);
     if(cs.length)T.push(cs);
-    T.push(anyDown,roamSpots(p));
+    T.push(baseGuardSpots(),roamSpots(p));
     return T.filter(arr=>arr&&arr.length);
   }
 
   if(safeDown.length)T.push(safeDown);
   if(cakeOpen()&&S.delivered<S.need&&cs.length)T.push(cs);
-  const fAct=S.P.filter(f=>f.team=='F'&&!f.pg&&!f.done&&(f.stun||0)<=0);
-  if(fAct.length){
-    const bait=[];
-    fAct.forEach(f=>DIRS.forEach(([a,b])=>{const x=f.x+a*3,y=f.y+b*3;if(ch(x,y)=='.'||ch(x,y)=='T')bait.push([x,y])}));
-    if(bait.length)T.push(bait);
-  }
-  T.push(roamSpots(p),anyDown,cs,[RB]);
+  T.push(baseGuardSpots(),roamSpots(p),anyDown,cs,[RB]);
   return T.filter(arr=>arr&&arr.length);
 }
 
 function bestRodentAct(p,list){
   if(!list.length)return null;
   const FD=threatDist();
+  const actCount=S.P.filter(r=>r.team=='R'&&!r.pg&&!r.inb&&!r.done).length;
+  const hasDown=S.P.some(r=>r.team=='R'&&r.pg&&!r.done&&!r.sw);
+  const soloRescue=actCount===1&&hasDown;
   const scored=list.map(a=>{
     let s=0;
     const lbl=a.label||'';
     if(/Teleport/.test(lbl))s+=160;
-    else if(/Bangkitkan semua/.test(lbl))s+=140;
-    else if(/Bangkitkan/.test(lbl))s+=100;
-    else if(/Duel|Sword|Bow|Tembak/.test(lbl))s+=75;
-    else if(/Retas Terowongan/.test(lbl))s+=(hasMaidOrKittenFeline()?115:65);
+    else if(/Bangkitkan semua/.test(lbl))s+=150;
+    else if(/Bangkitkan/.test(lbl))s+=120;
+    else if(/Duel|Sword|Bow|Tembak/.test(lbl))s+=(soloRescue?25:75);
+    else if(/Retas Terowongan/.test(lbl))s+=(soloRescue?-40:(hasMaidOrKittenFeline()?115:65));
     else if(/Retas Pintu/.test(lbl))s+=70;
-    else if(/Retas Jebakan|Matikan jebakan/.test(lbl))s+=55;
+    else if(/Retas Jebakan|Matikan jebakan/.test(lbl))s+=(soloRescue?-30:55);
     else if(/Pilih .* jadi Partner/.test(lbl)){
       if(/Cleric|Engineer|Hacker|Guardian|Rider|Thief/.test(lbl))s+=65;
       else s+=35;
@@ -984,6 +1042,9 @@ function tlocked(x,y){return(S.tl||[]).some(t=>S.round<t.r&&t.s.has(x+','+y))}
 function hackable(p){return TR.filter(t=>!S.hk.some(h=>h.k==t.join()&&S.round<h.r))}
 function hasMaidOrKittenFeline(){return S.P.some(f=>f.team=='F'&&!f.done&&(f.role=='Maid'||f.role=='Kitten'))}
 function hkAI(p){
+  const actCount=S.P.filter(r=>r.team=='R'&&!r.pg&&!r.inb&&!r.done).length;
+  const hasDown=S.P.some(r=>r.team=='R'&&r.pg&&!r.done&&!r.sw);
+  if(actCount<=1&&hasDown)return false;
   const inTunnel=ch(p.x,p.y)=='T'&&!tlocked(p.x,p.y);
   const mkThreat=hasMaidOrKittenFeline();
   const cs=S.cakes.filter(c=>!c.t).map(c=>[c.x,c.y]);
@@ -1726,7 +1787,7 @@ function stall(k){const p=cp();if(S.phase!='stall')return;S.phase='move';
  if(k<2){p.stall--;S.bonus=false;S.steps=k;log(p.name+(k?' jalan 1 langkah':' diam')+' (stalling sisa '+p.stall+')');if(!k)return endTurn()}
  if(!legal(p).length){log(p.name+' buntu, sisa langkah hangus.');return endTurn()}
  drive()}
-function win(){bsync();{const c0=S.P[S.cur];if(c0&&S.steps>0&&S.phase!='roll'&&(c0.pg||c0.stun>0)){S.steps=0;S.cut=true;S.bonus=false}}S.P.forEach(q=>{if(q.team=='R'&&q.pg&&!q.done&&!q.sw&&S.P.some(o=>o!==q&&o.team=='R'&&!o.pg&&!o.done&&!o.inb&&o.x==q.x&&o.y==q.y)){q.pg=false;log('💚 '+q.name+' bangun (sekotak dengan Rodent lain).')}});S.P.forEach(s=>{if(s.sb){const q=s.sb;if(!s.pg){s.sb=null;q.pg=true;q.ctl=null;q.ai=q.ai0;log('👻 Tubuh '+s.name+' dibangunkan; '+q.name+' kembali Pingsan.')}else if(q.pg){s.sb=null;q.ctl=null;q.ai=q.ai0;log('👻 '+q.name+' tertangkap saat dirasuki; roh '+s.name+' terputus.')}else if(q.x==s.x&&q.y==s.y){s.sb=null;q.pg=false;q.ctl=null;q.ai=q.ai0;log('👻 '+s.name+' dan '+q.name+' bangun ke tubuh masing-masing.')}}});if(S.portal){const c=S.portal.c,q=S.P.find(q=>q.team=='R'&&q.pg&&!q.done&&c.some(a=>a[0]==q.x&&a[1]==q.y));if(q){const i=c.findIndex(a=>a[0]==q.x&&a[1]==q.y);q.x=c[1-i][0];q.y=c[1-i][1];S.portal.by.cd=Math.max(S.portal.by.cd,5);S.portal=null;log('🌀 Portal memindahkan '+q.name+' (Pingsan).')}}const R=S.P.filter(p=>p.team=='R');
+function win(){bsync();{const c0=S.P[S.cur];if(c0&&S.steps>0&&S.phase!='roll'&&(c0.pg||c0.stun>0)){S.steps=0;S.cut=true;S.bonus=false}}S.P.forEach(q=>{if(q.team=='R'&&q.pg&&!q.done&&!q.sw&&S.P.some(o=>o!==q&&o.team=='R'&&!o.pg&&!o.done&&!o.inb&&o.x==q.x&&o.y==q.y)){q.pg=false;log('💚 '+q.name+' bangun (sekotak dengan Rodent lain).')}});S.P.forEach(s=>{if(s.sb){const q=s.sb;if(!s.pg){s.sb=null;q.pg=true;q.ctl=null;q.ai=q.ai0;log('👻 Tubuh '+s.name+' dibangunkan; '+q.name+' kembali Pingsan.')}else if(q.pg){s.sb=null;q.ctl=null;q.ai=q.ai0;log('👻 '+q.name+' tertangkap saat dirasuki; roh '+s.name+' terputus.')}else if(q.x==s.x&&q.y==s.y){s.sb=null;q.pg=false;q.ctl=null;q.ai=q.ai0;log('👻 '+q.name+' dan '+q.name+' bangun ke tubuh masing-masing.')}}});if(S.portal){const c=S.portal.c,q=S.P.find(q=>q.team=='R'&&q.pg&&!q.done&&c.some(a=>a[0]==q.x&&a[1]==q.y));if(q){const i=c.findIndex(a=>a[0]==q.x&&a[1]==q.y);q.x=c[1-i][0];q.y=c[1-i][1];S.portal.by.cd=Math.max(S.portal.by.cd,5);S.portal=null;log('🌀 Portal memindahkan '+q.name+' (Pingsan).')}}const R=S.P.filter(p=>p.team=='R');
  if(S.delivered>=S.need&&R.every(r=>r.inb)){S.over='Rodent'}
  else if(R.length&&R.every(r=>r.pg)){S.over='Feline'}
  if(S.over&&!S.wl){S.wl=1;log('🏆 '+S.over+' menang dalam '+S.round+' ronde!')}}
