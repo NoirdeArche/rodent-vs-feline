@@ -991,6 +991,12 @@ function isEscortOrRoamerRole(role){
   return job==='escort'||job==='roamer';
 }
 
+function needsExternalRescue(q){
+  if(!q||q.team!='R'||q.done||!q.pg||q.sw)return false;
+  if(q.role=='Survivor'&&!q.seal)return false;
+  return true;
+}
+
 function assignRodentTasks(){
   const R=S.P.filter(q=>q.team=='R'&&!q.done);
   const act=R.filter(q=>!q.pg&&!q.inb);
