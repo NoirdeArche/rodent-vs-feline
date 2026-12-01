@@ -42,7 +42,7 @@ button.p{background:var(--ac);color:#fff;border-color:var(--ac)}button:disabled{
   <div id="roster"></div>
   <details><summary>Lihat kartu peran</summary><div id="cards" style="font-size:13px;max-height:260px;overflow:auto"></div></details>
   <div class="row"><button type="button" class="p" id="start">Mulai</button><button type="button" onclick="fullResetToMenu()">Kembali</button></div>
-  <small>Pilih slot <b>Online</b> untuk pemain yang bergabung lewat room Firebase. Di mode Normal/Fast, pemain online bisa memilih peran sendiri sebelum dimulai; di Draft Pick, pemain online memilih perannya sendiri saat giliran pick.</small>
+  <small>Pilih slot <b>Online</b> untuk pemain yang bergabung lewat room Firebase. Di mode Normal/Fast, pemain online bisa memilih peran sendiri sebelum dimulai; di Draft Pick, pemain online memilih peran &amp; ban sendiri saat gilirannya tiba.</small>
  </div>
 
  <div class="card" id="net" hidden>
@@ -451,7 +451,6 @@ function buildDraftSeatMap(n){
   const avail=NLOBBY.slice();
   const map={};
   const onlineSlots=[];
-  // Prioritaskan pilihan slot yang sudah dipilih peer di lobi bila ada
   Object.entries(PEER_ROLE_PICKS).forEach(([pid,pk])=>{
     if(!avail.includes(pid)||pk==null||pk.slot==null)return;
     const idx=+pk.slot;
@@ -483,7 +482,6 @@ function isSlotAI(D,slotIdx){
   if(isSlotOnline(D,slotIdx)){
     const ownerPeer=D.seatMap&&D.seatMap[slotIdx];
     const connected=ownerPeer&&Array.isArray(D.connectedPeers)&&D.connectedPeers.includes(ownerPeer);
-    // Jika slot Online belum ditempati pemain online mana pun, host bisa menanganinya atau dianggap manusia host bila tanpa peer
     if(!connected){
       return Array.isArray(D.sel)&&D.sel[slotIdx]=='1';
     }
@@ -492,20 +490,28 @@ function isSlotAI(D,slotIdx){
   return !!(D.ai&&D.ai[slotIdx]);
 }
 
-function seatMatches(slotIdx,D){
+function canPeerActOnSlot(slotIdx,D,pid){
   const curD=D||DFT;
   if(!ONLINE||!curD)return true;
+  const actorId=pid||PEER_ID;
   if(isSlotOnline(curD,slotIdx)){
     const assignedPeer=curD.seatMap&&curD.seatMap[slotIdx];
     if(assignedPeer){
-      return window.MIRROR?(assignedPeer===PEER_ID):(assignedPeer===PEER_ID||!(Array.isArray(curD.connectedPeers)&&curD.connectedPeers.includes(assignedPeer)));
+      return assignedPeer===actorId;
     }
-    // Jika slot diset Online tetapi belum ada peer yang join/terpasang, host mengontrol agar tidak macet
+    // Jika slot Online belum terpetakan ke peer tertentu, izinkan peer yang aktif atau host bila tidak ada peer terhubung
+    if(Array.isArray(curD.connectedPeers)&&curD.connectedPeers.length){
+      return curD.connectedPeers.includes(actorId)||!!window.HOSTING;
+    }
     return !!window.HOSTING;
   }
   const m=Array.isArray(curD.sel)?curD.sel[slotIdx]:([...document.querySelectorAll('.ai')].map(s=>s.value)[slotIdx]);
-  if(m=='0')return !!window.HOSTING;
+  if(m=='0')return !!window.HOSTING&&actorId===PEER_ID;
   return false;
+}
+
+function seatMatches(slotIdx,D){
+  return canPeerActOnSlot(slotIdx,D,PEER_ID);
 }
 
 function draftStart(){
@@ -545,18 +551,23 @@ function blindUI(T){
     else h+=all.map(x=>'<button type="button"'+(selVal==x?' class="p"':'')+(chosen.includes(x)&&selVal!=x?' disabled':'')+' onclick="blindSet(\''+T+'\','+i+',\''+x+'\')">'+x+'</button>').join(' ');
     h+='</div>';
   });
-  const canLock=!ONLINE||sl.some(i=>!isSlotAI(D,i)&&seatMatches(i,D));
-  h+='<button type="button" class="p" '+(sl.every(i=>D.bl[T][i])&&canLock?'':'disabled')+' onclick="blindLock(\''+T+'\')">🔒 Kunci ban tim</button>';
+  const anyControllable=!ONLINE||sl.some(i=>!isSlotAI(D,i)&&seatMatches(i,D));
+  const allChosen=sl.every(i=>D.bl[T][i]);
+  if(anyControllable){
+    h+='<button type="button" class="p" '+(allChosen?'':'disabled')+' onclick="blindLock(\''+T+'\')">🔒 Kunci ban tim</button>';
+  }else{
+    h+='<small><i>Menunggu pemain tim '+(T=='R'?'Rodent':'Feline')+' mengunci ban…</i></small>';
+  }
   $('draft').innerHTML=h;
 }
 function blindSet(T,i,x){
   if(window.MIRROR){sendCmd({t:'dblind',team:T,i,x});return}
-  if(ONLINE&&!seatMatches(i,DFT))return;
+  if(ONLINE&&!canPeerActOnSlot(i,DFT,PEER_ID))return;
   DFT.bl[T][i]=x;blindUI(T);if(window.HOSTING)bcastDraft();
 }
 function blindLock(T){
   if(window.MIRROR){sendCmd({t:'dlock',team:T});return}
-  const D=DFT;if(!D.sl[T].every(i=>D.bl[T][i]))return;D.i++;draftNext();
+  const D=DFT;if(!D||!D.sl[T].every(i=>D.bl[T][i]))return;D.i++;draftNext();
 }
 function draftNext(){
   const D=DFT;if(!D)return;
@@ -574,7 +585,6 @@ function draftNext(){
       D.sl.R.forEach(i=>ifPresent(D.bl.R[i],x=>D.bn.F.push(x)));
       D.sl.F.forEach(i=>ifPresent(D.bl.F[i],x=>D.bn.R.push(x)));
     }
-    if(D.st.every((_,idx)=>idx<D.i)||D.ai.every(Boolean)&&!D.onlineSlots.length){D.i++;return draftNext()}
     $('draft').innerHTML='<b>🔓 Ban terungkap</b><div style="margin:6px 0">Tim Rodent mem-ban (Feline): <b>'+D.bn.F.join(', ')+'</b><br>Tim Feline mem-ban (Rodent): <b>'+D.bn.R.join(', ')+'</b></div><button type="button" class="p" onclick="draftRevealNext()">Lanjut ke Pick</button>';
     if(window.HOSTING)bcastDraft();return;
   }
@@ -583,12 +593,12 @@ function draftNext(){
   const canPick=!ONLINE||seatMatches(who,D);
   const title=(s.k=='p'?slotHolderLabel(D,who)+' memilih peran':slotHolderLabel(D,who)+' mem-BAN 1 peran '+(s.tm=='R'?'Rodent':'Feline')+' (terbuka)');
   $('draft').innerHTML='<b>Draft Pick ('+(D.i+1)+'/'+D.st.length+')</b><br>'+title
-    +(canPick?'<div style="margin:6px 0">'+pool.map(x=>'<button type="button" onclick="draftDo(\''+x+'\')">'+x+'</button>').join(' ')+'</div>':'<div style="margin:6px 0"><i>Menunggu '+slotHolderLabel(D,who)+' memilih peran…</i></div>')
+    +(canPick?'<div style="margin:6px 0">'+pool.map(x=>'<button type="button" onclick="draftDo(\''+x+'\')">'+x+'</button>').join(' ')+'</div>':'<div style="margin:6px 0"><i>Menunggu '+slotHolderLabel(D,who)+' '+(s.k=='p'?'memilih peran':'mem-ban peran')+'…</i></div>')
     +'<small>Dipilih: '+Object.values(D.pk).join(', ')+' · Ban: '+D.bn.R.concat(D.bn.F).join(', ')+'</small>';
   if(window.HOSTING)bcastDraft();
 }
 function ifPresent(v,fn){if(v)fn(v)}
-function draftRevealNext(){if(window.MIRROR){sendCmd({t:'drev'});return}DFT.i++;draftNext()}
+function draftRevealNext(){if(window.MIRROR){sendCmd({t:'drev'});return}if(!DFT)return;DFT.i++;draftNext()}
 function renderMirrorDraft(D){
   const s=D.st[D.i];if(!s)return;
   if(s.k=='blind'){blindUI(s.team);return}
@@ -599,7 +609,7 @@ function renderMirrorDraft(D){
   const mineTurn=seatMatches(who,D);
   const title=(s.k=='p'?slotHolderLabel(D,who)+' memilih peran':slotHolderLabel(D,who)+' mem-BAN 1 peran '+(s.tm=='R'?'Rodent':'Feline')+' (terbuka)');
   $('draft').innerHTML='<b>Draft Pick ('+(D.i+1)+'/'+D.st.length+')</b><br>'+title
-    +(mineTurn?'<div style="margin:6px 0">'+pool.map(x=>'<button type="button" onclick="draftDo(\''+x+'\')">'+x+'</button>').join(' ')+'</div>':'<div style="margin:6px 0"><i>Menunggu '+slotHolderLabel(D,who)+' memilih peran…</i></div>')
+    +(mineTurn?'<div style="margin:6px 0">'+pool.map(x=>'<button type="button" onclick="draftDo(\''+x+'\')">'+x+'</button>').join(' ')+'</div>':'<div style="margin:6px 0"><i>Menunggu '+slotHolderLabel(D,who)+' '+(s.k=='p'?'memilih peran':'mem-ban peran')+'…</i></div>')
     +'<small>Dipilih: '+Object.values(D.pk).join(', ')+' · Ban: '+D.bn.R.concat(D.bn.F).join(', ')+'</small>';
 }
 function draftScore(x,s,D){const tm=s.k=='p'?s.tm:s.by,mine=Object.entries(D.pk).filter(([i])=>(+i<D.r?'R':'F')==tm).map(e=>e[1]),opp=Object.entries(D.pk).filter(([i])=>(+i<D.r?'R':'F')!=tm).map(e=>e[1]);let v=Math.random()*.6;
@@ -611,7 +621,7 @@ function draftDo(x){
   const D=DFT;if(!D)return;
   const s=D.st[D.i];if(!s)return;
   const who=draftSlotOwner(D,s);
-  if(ONLINE&&!seatMatches(who,D))return;
+  if(ONLINE&&!canPeerActOnSlot(who,D,PEER_ID))return;
   if(s.k=='p')D.pk[who]=x;else D.bn[s.tm].push(x);
   D.i++;draftNext();
 }
@@ -886,14 +896,27 @@ function procCmd(pid,c){
     return;
   }
   if(DFT&&!S){
-    if(c.t=='dblind'&&seatMatches(c.i,DFT)){DFT.bl[c.team][c.i]=c.x;draftNext();return}
-    if(c.t=='dlock'){blindLock(c.team);return}
-    if(c.t=='drev'){draftRevealNext();return}
+    if(c.t=='dblind'){
+      if(canPeerActOnSlot(c.i,DFT,pid)){DFT.bl[c.team][c.i]=c.x;draftNext()}
+      return;
+    }
+    if(c.t=='dlock'){
+      const s=DFT.st[DFT.i];
+      if(s&&s.k=='blind'&&s.team===c.team&&DFT.sl[c.team].some(i=>!isSlotAI(DFT,i)&&canPeerActOnSlot(i,DFT,pid))){
+        blindLock(c.team);
+      }
+      return;
+    }
+    if(c.t=='drev'){
+      const s=DFT.st[DFT.i];
+      if(s&&s.k=='reveal')draftRevealNext();
+      return;
+    }
     if(c.t=='dpick'){
       const s=DFT.st[DFT.i];
       if(s){
         const who=draftSlotOwner(DFT,s);
-        if(seatMatches(who,DFT)&&DFT.seatMap&&DFT.seatMap[who]===pid||!DFT.seatMap?.[who]&&seatMatches(who,DFT)){
+        if(canPeerActOnSlot(who,DFT,pid)){
           draftDo(c.x);
         }
       }
