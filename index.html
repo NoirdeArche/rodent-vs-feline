@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="id"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Rodent vs Feline – Prototype (2.3)</title>
+<title>Rodent vs Feline – Prototype (2.4)</title>
 <style>
 :root{box-sizing:border-box;--bg:#faf7f0;--fg:#2a2118;--card:#fff;--bd:#d9cfbf;--ac:#c0392b;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1c1814;--fg:#eee6d8;--card:#2a241d;--bd:#4a4034;color-scheme:dark}}
@@ -251,7 +251,7 @@ function ensureRoomSlotsInitialized(n){
     const[r]=FORM[n];
     const allowed=ROLES[i<r?'R':'F'];
     if(MODE=='normal'&&!allowed.includes(role))role=allowed[0];
-    next[i]={
+    next[String(i)]={
       ownerId:prev.ownerId||'',
       ownerName:prev.ownerName||'',
       role,
@@ -281,7 +281,7 @@ function roster(){
     const tm=i<r?'R':'F';
     const rl=ROLES[tm];
     if(ONLINE){
-      const sl=ROOM_SLOTS[i]||{ownerId:'',ownerName:'',role:defaultRoleForSlot(i,n),ready:false};
+      const sl=ROOM_SLOTS[i]||ROOM_SLOTS[String(i)]||{ownerId:'',ownerName:'',role:defaultRoleForSlot(i,n),ready:false};
       const isMine=sl.ownerId===PEER_ID;
       const takenByOther=!!sl.ownerId&&!isMine;
       const roleOpts=['—',...rl];
@@ -329,7 +329,7 @@ function isRoleAvailableInTeam(tm,roleName,forSlotIdx){
     if(i===forSlotIdx)continue;
     const slotTm=i<r?'R':'F';
     if(slotTm!==tm)continue;
-    const sl=ROOM_SLOTS[i];
+    const sl=ROOM_SLOTS[i]||ROOM_SLOTS[String(i)];
     if(sl&&sl.role===roleName)return false;
   }
   return true;
@@ -338,7 +338,8 @@ function isRoleAvailableInTeam(tm,roleName,forSlotIdx){
 function myCurrentSlotIndex(){
   const n=+$('n').value;
   for(let i=0;i<n;i++){
-    if(ROOM_SLOTS[i]&&ROOM_SLOTS[i].ownerId===PEER_ID)return i;
+    const sl=ROOM_SLOTS[i]||ROOM_SLOTS[String(i)];
+    if(sl&&sl.ownerId===PEER_ID)return i;
   }
   return -1;
 }
@@ -347,7 +348,7 @@ function claimRoomSlot(slotIdx){
   if(!ONLINE)return;
   const n=+$('n').value;
   if(slotIdx<0||slotIdx>=n)return;
-  const target=ROOM_SLOTS[slotIdx];
+  const target=ROOM_SLOTS[slotIdx]||ROOM_SLOTS[String(slotIdx)];
   if(target&&target.ownerId&&target.ownerId!==PEER_ID){
     addRoomEvent('Slot ini sudah ditempati oleh '+target.ownerName+'.');
     return;
@@ -362,7 +363,7 @@ function claimRoomSlot(slotIdx){
 
 function releaseMySlot(slotIdx){
   if(!ONLINE)return;
-  const target=ROOM_SLOTS[slotIdx];
+  const target=ROOM_SLOTS[slotIdx]||ROOM_SLOTS[String(slotIdx)];
   if(!target||target.ownerId!==PEER_ID)return;
   if(window.HOSTING){
     applyReleaseSlot(PEER_ID,slotIdx);
@@ -373,7 +374,7 @@ function releaseMySlot(slotIdx){
 
 function onSlotRoleChange(slotIdx,newRole){
   if(!ONLINE||MODE!=='normal')return;
-  const target=ROOM_SLOTS[slotIdx];
+  const target=ROOM_SLOTS[slotIdx]||ROOM_SLOTS[String(slotIdx)];
   if(!target||target.ownerId!==PEER_ID)return;
   if(window.HOSTING){
     applyRoleChange(PEER_ID,slotIdx,newRole);
@@ -385,31 +386,32 @@ function onSlotRoleChange(slotIdx,newRole){
 function toggleMyReady(){
   if(!ONLINE||!window.MIRROR)return;
   const mySlot=myCurrentSlotIndex();
-  const curReady=mySlot>=0?!!ROOM_SLOTS[mySlot]?.ready:!!CONNECTED_PEERS_MAP[PEER_ID]?.ready;
+  const curReady=mySlot>=0?!!(ROOM_SLOTS[mySlot]||ROOM_SLOTS[String(mySlot)])?.ready:!!CONNECTED_PEERS_MAP[PEER_ID]?.ready;
   sendCmd({t:'setReady',ready:!curReady});
 }
 
 function applyClaimSlot(pid,pName,slotIdx){
   const n=+$('n').value,[r]=FORM[n];
   ensureRoomSlotsInitialized(n);
-  const target=ROOM_SLOTS[slotIdx];
+  const target=ROOM_SLOTS[String(slotIdx)];
   if(!target||(target.ownerId&&target.ownerId!==pid))return false;
-  const prevIdx=Object.keys(ROOM_SLOTS).find(k=>ROOM_SLOTS[k]&&ROOM_SLOTS[k].ownerId===pid);
-  if(prevIdx!==undefined&&+prevIdx!==slotIdx){
-    ROOM_SLOTS[+prevIdx]={
-      ownerId:'',
-      ownerName:'',
-      role:defaultRoleForSlot(+prevIdx,n),
-      ready:false
-    };
-  }
+  Object.keys(ROOM_SLOTS).forEach(k=>{
+    if(ROOM_SLOTS[k]&&ROOM_SLOTS[k].ownerId===pid&&+k!==slotIdx){
+      ROOM_SLOTS[k]={
+        ownerId:'',
+        ownerName:'',
+        role:defaultRoleForSlot(+k,n),
+        ready:false
+      };
+    }
+  });
   const tm=slotIdx<r?'R':'F';
   let role=target.role;
   if(MODE=='fast')role='—';
   else if(MODE=='normal'&&(!ROLES[tm].includes(role)||!isRoleAvailableInTeam(tm,role,slotIdx))){
     role=ROLES[tm].find(x=>isRoleAvailableInTeam(tm,x,slotIdx))||ROLES[tm][0];
   }
-  ROOM_SLOTS[slotIdx]={ownerId:pid,ownerName:pName,role,ready:false};
+  ROOM_SLOTS[String(slotIdx)]={ownerId:pid,ownerName:pName,role,ready:false};
   const label=(slotIdx<r?'Rodent '+(slotIdx+1):'Feline '+(slotIdx-r+1));
   addRoomEvent(pName+' memilih slot '+label+'.');
   roster();
@@ -419,10 +421,10 @@ function applyClaimSlot(pid,pName,slotIdx){
 
 function applyReleaseSlot(pid,slotIdx){
   const n=+$('n').value,[r]=FORM[n];
-  const target=ROOM_SLOTS[slotIdx];
+  const target=ROOM_SLOTS[String(slotIdx)];
   if(!target||target.ownerId!==pid)return false;
   const pName=target.ownerName||pid;
-  ROOM_SLOTS[slotIdx]={ownerId:'',ownerName:'',role:defaultRoleForSlot(slotIdx,n),ready:false};
+  ROOM_SLOTS[String(slotIdx)]={ownerId:'',ownerName:'',role:defaultRoleForSlot(slotIdx,n),ready:false};
   const label=(slotIdx<r?'Rodent '+(slotIdx+1):'Feline '+(slotIdx-r+1));
   addRoomEvent(pName+' melepas slot '+label+'.');
   roster();
@@ -433,7 +435,7 @@ function applyReleaseSlot(pid,slotIdx){
 function applyRoleChange(pid,slotIdx,newRole){
   if(MODE!=='normal')return false;
   const n=+$('n').value,[r]=FORM[n];
-  const target=ROOM_SLOTS[slotIdx];
+  const target=ROOM_SLOTS[String(slotIdx)];
   if(!target||target.ownerId!==pid)return false;
   const tm=slotIdx<r?'R':'F';
   if(!ROLES[tm].includes(newRole))return false;
@@ -506,7 +508,7 @@ function renderRoomParticipantsUI(){
   }
   if(window.MIRROR){
     const mySlot=myCurrentSlotIndex();
-    const curReady=mySlot>=0?!!ROOM_SLOTS[mySlot]?.ready:!!CONNECTED_PEERS_MAP[PEER_ID]?.ready;
+    const curReady=mySlot>=0?!!(ROOM_SLOTS[mySlot]||ROOM_SLOTS[String(mySlot)])?.ready:!!CONNECTED_PEERS_MAP[PEER_ID]?.ready;
     h+='<div style="margin-top:6px"><button type="button" class="'+(curReady?'':'p')+'" onclick="toggleMyReady()">'+(curReady?'✅ Siap (klik untuk Batal Siap)':'✋ Tandai Siap')+'</button></div>';
   }
   h+='</div>';
@@ -526,7 +528,7 @@ function updateStartButtonState(){
     const peers=Object.entries(CONNECTED_PEERS_MAP).filter(([id])=>id!==PEER_ID);
     const allReady=peers.every(([id,info])=>{
       const slotIdx=Object.keys(ROOM_SLOTS).find(k=>ROOM_SLOTS[k]&&ROOM_SLOTS[k].ownerId===id);
-      return slotIdx!==undefined?!!ROOM_SLOTS[slotIdx]?.ready:!!info.ready;
+      return slotIdx!==undefined?!!(ROOM_SLOTS[slotIdx]||ROOM_SLOTS[String(slotIdx)])?.ready:!!info.ready;
     });
     btn.disabled=!allReady;
   }else{
@@ -551,7 +553,7 @@ function launchMatch(forcedRoles){
   const rl=[];
   for(let i=0;i<n;i++){
     if(ONLINE){
-      const sl=ROOM_SLOTS[i]||{};
+      const sl=ROOM_SLOTS[i]||ROOM_SLOTS[String(i)]||{};
       ai.push(!sl.ownerId);
       const chosenRole=forcedRoles&&forcedRoles[i]?forcedRoles[i]:(sl.role||defaultRoleForSlot(i,n));
       rl.push(MODE=='fast'?'—':chosenRole);
@@ -581,7 +583,7 @@ $('start').onclick=()=>{
     const peers=Object.entries(CONNECTED_PEERS_MAP).filter(([id])=>id!==PEER_ID);
     const notReady=peers.filter(([id,info])=>{
       const slotIdx=Object.keys(ROOM_SLOTS).find(k=>ROOM_SLOTS[k]&&ROOM_SLOTS[k].ownerId===id);
-      return !(slotIdx!==undefined?!!ROOM_SLOTS[slotIdx]?.ready:!!info.ready);
+      return !(slotIdx!==undefined?!!(ROOM_SLOTS[slotIdx]||ROOM_SLOTS[String(slotIdx)])?.ready:!!info.ready);
     });
     if(notReady.length){
       addRoomEvent('Tidak bisa mulai: masih ada peserta yang Belum Siap.');
@@ -763,24 +765,54 @@ function soulStay(p){return fdist()[p.y][p.x]>8}
 function soulChoice(k){const p=cp();if(S.phase!='soul')return;if(k==0){soulBack(p);S.phase='roll';S.first=true;S.used=false}else soulStart(p,p.sb);drive()}
 
 var DFT=null;
+function normalizeDraftObj(D){
+  if(!D)return null;
+  const slots={};
+  for(let i=0;i<(D.n||8);i++){
+    const raw=(D.slots&&D.slots[i])||(D.slots&&D.slots[String(i)])||{};
+    slots[String(i)]={
+      ownerId:raw.ownerId||'',
+      ownerName:raw.ownerName||'',
+      role:raw.role||''
+    };
+  }
+  const pk={};
+  if(D.pk){
+    Object.entries(D.pk).forEach(([k,v])=>{if(v)pk[String(k)]=v});
+  }
+  const bl={R:{},F:{}};
+  ['R','F'].forEach(tm=>{
+    if(D.bl&&D.bl[tm]){
+      Object.entries(D.bl[tm]).forEach(([k,v])=>{if(v)bl[tm][String(k)]=v});
+    }
+  });
+  const bn={
+    R:Array.isArray(D.bn&&D.bn.R)?D.bn.R.slice():[],
+    F:Array.isArray(D.bn&&D.bn.F)?D.bn.F.slice():[]
+  };
+  return Object.assign({},D,{slots,pk,bl,bn});
+}
 function draftSlotOwner(D,s){return s.w!==undefined?s.w:(s.tm=='R'?s.i-1:D.r+s.i-1)}
 function isDraftSlotAI(D,slotIdx){
   if(!D)return false;
-  if(ONLINE&&D.slots&&D.slots[slotIdx]!==undefined){
-    return !D.slots[slotIdx].ownerId;
+  const k=String(slotIdx);
+  if(ONLINE&&D.slots&&D.slots[k]!==undefined){
+    return !D.slots[k].ownerId;
   }
   return !!(D.ai&&D.ai[slotIdx]);
 }
 function seatMatches(slotIdx,actorId){
   const pid=actorId||(window.MIRROR?PEER_ID:(ACT||PEER_ID));
   if(!ONLINE)return true;
-  if(DFT&&DFT.slots&&DFT.slots[slotIdx]!==undefined){
-    const owner=DFT.slots[slotIdx].ownerId;
+  const k=String(slotIdx);
+  if(DFT&&DFT.slots&&DFT.slots[k]!==undefined){
+    const owner=DFT.slots[k].ownerId;
     if(owner)return owner===pid;
     return !!window.HOSTING&&pid===PEER_ID;
   }
-  if(ROOM_SLOTS&&ROOM_SLOTS[slotIdx]!==undefined){
-    const owner=ROOM_SLOTS[slotIdx].ownerId;
+  if(ROOM_SLOTS&&(ROOM_SLOTS[k]!==undefined||ROOM_SLOTS[slotIdx]!==undefined)){
+    const sl=ROOM_SLOTS[k]||ROOM_SLOTS[slotIdx];
+    const owner=sl&&sl.ownerId;
     if(owner)return owner===pid;
     return !!window.HOSTING&&pid===PEER_ID;
   }
@@ -791,23 +823,24 @@ function draftStart(){
   const slotsSnapshot={};
   const ai=[];
   for(let i=0;i<n;i++){
-    const sl=ROOM_SLOTS[i]||{};
-    slotsSnapshot[i]={ownerId:sl.ownerId||'',ownerName:sl.ownerName||'',role:sl.role||defaultRoleForSlot(i,n)};
+    const sl=ROOM_SLOTS[i]||ROOM_SLOTS[String(i)]||{};
+    slotsSnapshot[String(i)]={ownerId:sl.ownerId||'',ownerName:sl.ownerName||'',role:sl.role||defaultRoleForSlot(i,n)};
     ai.push(ONLINE?!sl.ownerId:([...document.querySelectorAll('.ai')][i]?.value=='1'));
   }
   const sl={R:n<=4?[1]:[1,2],F:n<=4?[r]:[r,r+1]};
   const seq={3:['R1','R2','F1'],4:['R1','R2','F1','R3'],5:['R1','R2','F1','R3','F2'],6:['R1','R2','F1','R3','F2','R4'],7:['R1','R2','F1','R3','F2','OB','R4','F3'],8:['R1','R2','F1','R3','F2','OB','R4','F3','R5']}[n];
   const st=[{k:'blind',team:'R'},{k:'blind',team:'F'},{k:'reveal'}];
   seq.forEach(t=>{if(t=='OB')st.push({k:'b',by:'R',tm:'F',w:3,open:1},{k:'b',by:'F',tm:'R',w:r+2,open:1});else st.push({k:'p',tm:t[0],i:+t[1]})});
-  DFT={n,r,f,ai,slots:slotsSnapshot,st,i:0,pk:{},bn:{R:[],F:[]},sl,bl:{R:{},F:{}}};
+  DFT=normalizeDraftObj({n,r,f,ai,slots:slotsSnapshot,st,i:0,pk:{},bn:{R:[],F:[]},sl,bl:{R:{},F:{}}});
   syncPanelsVisibility();
   draftNext();
 }
 function slotName(i){
   const D=DFT;
   if(!D)return 'Slot '+(i+1);
+  const k=String(i);
   const base=i<D.r?'Rodent '+(i+1):'Feline '+(i-D.r+1);
-  const ow=(D.slots&&D.slots[i]&&D.slots[i].ownerName)||(ROOM_SLOTS&&ROOM_SLOTS[i]&&ROOM_SLOTS[i].ownerName);
+  const ow=(D.slots&&D.slots[k]&&D.slots[k].ownerName)||(ROOM_SLOTS&&(ROOM_SLOTS[k]||ROOM_SLOTS[i])&&(ROOM_SLOTS[k]||ROOM_SLOTS[i]).ownerName);
   return ow?base+' ('+ow+')':base;
 }
 function bestBlind(pool,T,D){return pool.map(x=>[draftScore(x,{k:'b',by:T,tm:T=='R'?'F':'R'},D),x]).sort((a,b)=>b[0]-a[0])[0][1]}
@@ -817,7 +850,7 @@ function buildBlindHTML(T){
   const sl=D.sl[T],oth=T=='R'?'F':'R',all=ROLES[oth],chosen=Object.values(D.bl[T]||{});
   let h='<b>🔒 Ban Fase 1 — tim '+(T=='R'?'Rodent':'Feline')+' (buta terhadap lawan)</b><br><small>Pilih peran '+(oth=='R'?'Rodent':'Feline')+' yang di-ban. Bisa diganti sebelum dikunci.</small>';
   sl.forEach(i=>{
-    const sel=(D.bl[T]||{})[i];
+    const sel=(D.bl[T]||{})[i]||(D.bl[T]||{})[String(i)];
     const canEdit=!ONLINE||seatMatches(i);
     h+='<div style="margin:6px 0"><b>'+slotName(i)+'</b>: ';
     if(isDraftSlotAI(D,i))h+='<i>AI memilih otomatis ('+(sel||'...')+')</i>';
@@ -826,7 +859,7 @@ function buildBlindHTML(T){
     h+='</div>';
   });
   const canLock=!ONLINE||sl.some(i=>!isDraftSlotAI(D,i)&&seatMatches(i));
-  h+='<button type="button" class="p" '+(sl.every(i=>(D.bl[T]||{})[i])&&canLock?'':'disabled')+' onclick="blindLock(\''+T+'\')">🔒 Kunci ban tim</button>';
+  h+='<button type="button" class="p" '+(sl.every(i=>(D.bl[T]||{})[i]||(D.bl[T]||{})[String(i)])&&canLock?'':'disabled')+' onclick="blindLock(\''+T+'\')">🔒 Kunci ban tim</button>';
   return h;
 }
 function blindUI(T){
@@ -836,11 +869,11 @@ function blindSet(T,i,x,actorId){
   const pid=actorId||PEER_ID;
   if(window.MIRROR){sendCmd({t:'dblind',team:T,i,x});return}
   if(!DFT||!seatMatches(i,pid))return;
-  DFT.bl[T][i]=x;blindUI(T);if(window.HOSTING)bcastDraft();
+  DFT.bl[T][String(i)]=x;blindUI(T);if(window.HOSTING)bcastDraft();
 }
 function blindLock(T){
   if(window.MIRROR){sendCmd({t:'dlock',team:T});return}
-  const D=DFT;if(!D||!D.sl[T].every(i=>D.bl[T][i]))return;D.i++;draftNext();
+  const D=DFT;if(!D||!D.sl[T].every(i=>D.bl[T][i]||D.bl[T][String(i)]))return;D.i++;draftNext();
 }
 function draftNext(){
   const D=DFT;if(!D)return;
@@ -849,14 +882,14 @@ function draftNext(){
   const s=D.st[D.i];
   if(s.k=='blind'){
     const T=s.team,oth=T=='R'?'F':'R';
-    D.sl[T].forEach(i=>{if(isDraftSlotAI(D,i)&&!D.bl[T][i]){const taken=Object.values(D.bl[T]),pool=ROLES[oth].filter(x=>!taken.includes(x));D.bl[T][i]=bestBlind(pool,T,D)}});
+    D.sl[T].forEach(i=>{if(isDraftSlotAI(D,i)&&!D.bl[T][String(i)]){const taken=Object.values(D.bl[T]),pool=ROLES[oth].filter(x=>!taken.includes(x));D.bl[T][String(i)]=bestBlind(pool,T,D)}});
     if(D.sl[T].every(i=>isDraftSlotAI(D,i))){D.i++;return draftNext()}
     blindUI(T);if(window.HOSTING)bcastDraft();return;
   }
   if(s.k=='reveal'){
     if(!D.bn.F.length&&!D.bn.R.length){
-      D.sl.R.forEach(i=>ifPresent(D.bl.R[i],x=>D.bn.F.push(x)));
-      D.sl.F.forEach(i=>ifPresent(D.bl.F[i],x=>D.bn.R.push(x)));
+      D.sl.R.forEach(i=>ifPresent(D.bl.R[i]||D.bl.R[String(i)],x=>D.bn.F.push(x)));
+      D.sl.F.forEach(i=>ifPresent(D.bl.F[i]||D.bl.F[String(i)],x=>D.bn.R.push(x)));
     }
     if(!ONLINE&&D.ai.every(Boolean)){D.i++;return draftNext()}
     $('draft').innerHTML='<b>🔓 Ban terungkap</b><div style="margin:6px 0">Tim Rodent mem-ban (Feline): <b>'+D.bn.F.join(', ')+'</b><br>Tim Feline mem-ban (Rodent): <b>'+D.bn.R.join(', ')+'</b></div><button type="button" class="p" onclick="draftRevealNext()">Lanjut ke Pick</button>';
@@ -873,6 +906,7 @@ function draftNext(){
 function ifPresent(v,fn){if(v)fn(v)}
 function draftRevealNext(){if(window.MIRROR){sendCmd({t:'drev'});return}if(!DFT)return;DFT.i++;draftNext()}
 function renderMirrorDraftHTML(D){
+  D=normalizeDraftObj(D);
   if(!D||!Array.isArray(D.st)||D.i>=D.st.length)return '<b>Menyiapkan pertandingan…</b>';
   const s=D.st[D.i];if(!s)return '<b>Menyiapkan fase draft…</b>';
   if(s.k=='blind')return buildBlindHTML(s.team);
@@ -886,7 +920,8 @@ function renderMirrorDraftHTML(D){
     +'<small>Dipilih: '+Object.values(D.pk||{}).join(', ')+' · Ban: '+(D.bn.R||[]).concat(D.bn.F||[]).join(', ')+'</small>';
 }
 function renderMirrorDraft(D){
-  $('draft').innerHTML=renderMirrorDraftHTML(D);
+  DFT=normalizeDraftObj(D);
+  $('draft').innerHTML=renderMirrorDraftHTML(DFT);
 }
 function draftScore(x,s,D){const tm=s.k=='p'?s.tm:s.by,mine=Object.entries(D.pk).filter(([i])=>(+i<D.r?'R':'F')==tm).map(e=>e[1]),opp=Object.entries(D.pk).filter(([i])=>(+i<D.r?'R':'F')!=tm).map(e=>e[1]);let v=Math.random()*.6;
  if(s.k=='p'){opp.forEach(o=>{if((CT[x]||[]).includes(o))v+=2;if((CT[o]||[]).includes(x))v-=2});v+=(STR[x]||0)}
@@ -899,14 +934,15 @@ function draftDo(x,actorId){
   const s=D.st[D.i];if(!s)return;
   const who=draftSlotOwner(D,s);
   if(ONLINE&&!seatMatches(who,pid))return;
-  if(s.k=='p')D.pk[who]=x;else D.bn[s.tm].push(x);
+  if(s.k=='p')D.pk[String(who)]=x;else D.bn[s.tm].push(x);
   D.i++;draftNext();
 }
 function draftEnd(){
   const D=DFT,roles=[];
   for(let i=0;i<D.n;i++){
-    roles[i]=D.pk[i]||(D.slots&&D.slots[i]&&D.slots[i].role)||defaultRoleForSlot(i,D.n);
-    if(ONLINE&&ROOM_SLOTS[i])ROOM_SLOTS[i].role=roles[i];
+    const k=String(i);
+    roles[i]=D.pk[k]||D.pk[i]||(D.slots&&D.slots[k]&&D.slots[k].role)||defaultRoleForSlot(i,D.n);
+    if(ONLINE&&ROOM_SLOTS[k])ROOM_SLOTS[k].role=roles[i];
   }
   $('draft').hidden=true;DRF=1;
   if(window.HOSTING)bcastDraft(null);
@@ -958,8 +994,8 @@ function occupiedSlotsCount(){
 
 async function updateRoomIndexStatus(status){
   if(!FB_DB||!FB_API||!CODE||!window.HOSTING)return;
-  const{ref,update}=FB_API;
-  await update(ref(FB_DB,'rvfRooms/'+CODE),{
+  const{ref,set}=FB_API;
+  await set(ref(FB_DB,'rvfRooms/'+CODE),{
     code:CODE,
     mode:MODE,
     n:+$('n').value,
@@ -990,7 +1026,7 @@ function pushLobbyConfig(){if(window.HOSTING)bcastLobby()}
 async function bcastDraft(overrideObj){
   if(!FB_DB||!FB_API||!CODE||!window.HOSTING)return;
   const{ref,set}=FB_API;
-  const payload=overrideObj===null?null:{mode:MODE,map:+$('map').value,n:+$('n').value,dft:DFT,ts:Date.now()};
+  const payload=overrideObj===null?null:{mode:MODE,map:+$('map').value,n:+$('n').value,dft:normalizeDraftObj(DFT),ts:Date.now()};
   await set(ref(FB_DB,'rvf/'+CODE+'/draft'),payload).catch(()=>{});
 }
 
@@ -1028,9 +1064,10 @@ function renderActiveRoomsList(roomsObj){
   const listEl=$('roomList');
   if(!listEl)return;
   const now=Date.now();
-  const entries=Object.values(roomsObj||{}).filter(r=>r&&r.code&&(now-(r.updatedAt||0)<2*60*60*1000)).sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0));
+  const rawList=Object.entries(roomsObj||{}).map(([k,r])=>Object.assign({code:k},r||{}));
+  const entries=rawList.filter(r=>r&&r.code&&(now-(r.updatedAt||0)<24*60*60*1000)).sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0));
   if(!entries.length){
-    listEl.innerHTML='<small>Belum ada room aktif saat ini. Buat room baru di atas!</small>';
+    listEl.innerHTML='<small>Belum ada room aktif saat ini. Buat room baru di atas atau gabung pakai kode room.</small>';
     return;
   }
   listEl.innerHTML=entries.map(r=>{
@@ -1052,7 +1089,7 @@ async function refreshActiveRooms(){
     const snap=await get(ref(FB_DB,'rvfRooms'));
     renderActiveRoomsList(snap.val()||{});
   }catch(e){
-    $('roomList').innerHTML='<small>Gagal memuat daftar room.</small>';
+    $('roomList').innerHTML='<small>Gagal memuat daftar room (cek Firebase Rules / koneksi).</small>';
   }
 }
 
@@ -1065,8 +1102,9 @@ async function showNet(){
   $('nst').textContent='';$('nst2').textContent='';$('peerRoleBox').innerHTML='';
   renderRoomEventsUI();
   if(await netInit()){
-    const{ref,onValue}=FB_API;
-    FB_UNSUBS.push(onValue(ref(FB_DB,'rvfRooms'),snap=>renderActiveRoomsList(snap.val()||{})));
+    const{ref,onValue,get}=FB_API;
+    get(ref(FB_DB,'rvfRooms')).then(snap=>renderActiveRoomsList(snap.val()||{})).catch(()=>{});
+    FB_UNSUBS.push(onValue(ref(FB_DB,'rvfRooms'),snap=>renderActiveRoomsList(snap.val()||{}),()=>{$('roomList').innerHTML='<small>Daftar room dibatasi aturan Firebase.</small>'}));
   }
 }
 
@@ -1200,7 +1238,7 @@ async function netJoin(){
     if($('modeSel'))$('modeSel').value=MODE;
     if($('map')&&d.map!=null){$('map').value=d.map;setMap(+d.map)}
     if($('n')&&d.n!=null){$('n').value=d.n}
-    DFT=d.dft;
+    DFT=normalizeDraftObj(d.dft);
     syncPanelsVisibility();
     renderMirrorDraft(DFT);
   }));
@@ -1233,7 +1271,7 @@ function takeOverDisconnectedSeat(peerId){
     if(sl&&sl.ownerId===peerId){
       const pName=sl.ownerName||peerId;
       const label=(+k<r?'Rodent '+(+k+1):'Feline '+(+k-r+1));
-      ROOM_SLOTS[+k]={ownerId:'',ownerName:'',role:defaultRoleForSlot(+k,n),ready:false};
+      ROOM_SLOTS[k]={ownerId:'',ownerName:'',role:defaultRoleForSlot(+k,n),ready:false};
       addRoomEvent(pName+' keluar — slot '+label+' kosong.');
       slotChanged=true;
     }
@@ -1282,7 +1320,7 @@ function netSeats(P){
   NG=NLOBBY.slice();NG_MAP={};
   const n=P.length;
   for(let i=0;i<n;i++){
-    const sl=ROOM_SLOTS[i];
+    const sl=ROOM_SLOTS[i]||ROOM_SLOTS[String(i)];
     if(sl&&sl.ownerId){
       if(sl.ownerId===PEER_ID){
         P[i].seat='H';
