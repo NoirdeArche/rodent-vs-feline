@@ -1093,6 +1093,2232 @@ function chooseDoorPlan(p,goalSrc,ks){
 
 function targets(p){
   if(p.team=='F')return fTargets(p);
+  const validPt=pt=>Array.isArray(pt)&&pt.length>=2&&Number.isInteger(+pt[0])&&Number.isInteger(+pt[1])&&+pt[0]>=0&&+pt[0]<N&&+pt[1]>=0&&+pt[1]<N;
+  const raw=assignRodentTasks();
+  const task=raw.task||{};
+  const cs=(raw.cs||[]).filter(validPt);
+  const ks=(raw.ks||[]).filter(validPt);
+  const down=(raw.down||[]).filter(validPt);
+  const carrier=raw.carrier||null;
+  const soloActWithDown=!!raw.soloActWithDown;
+  const myTask=task[p.id]||'Escort';
+  const T=[],FD=threatDist(),actCount=S.P.filter(r=>r.team=='R'&&!r.pg&&!r.inb&&!r.done).length,th=actCount<=1?10:8;
+  const safeDown=down.filter(([x,y])=>FD[y]&&FD[y][x]>=th);
+  const anyDown=down;
+  const basePt=validPt(RB)?[RB]:[];
+
+  if(p.cake){
+    if(S.portal)T.push(S.portal.c.filter((c,i)=>validPt(c)&&tpGood(p,S.portal.c[1-i])).map(c=>[c[0],c[1]]));
+    const doorPlan=chooseDoorPlan(p,basePt,ks);
+    if(doorPlan){
+      if(doorPlan.needOutsideKey&&doorPlan.keys.length)T.push(doorPlan.keys);
+      if(doorPlan.door&&!doorPlan.door.o&&p.key&&validPt([doorPlan.door.x,doorPlan.door.y]))T.push([[doorPlan.door.x,doorPlan.door.y]]);
+    }
+    if(basePt.length)T.push(basePt);
+    if(keyBetter(p,basePt)&&ks.length)T.unshift(ks);
+    return T.filter(arr=>arr&&arr.length);
+  }
+
+  if(soloActWithDown){
+    if(S.portal)T.push(S.portal.c.filter((c,i)=>validPt(c)&&tpGood(p,S.portal.c[1-i])).map(c=>[c[0],c[1]]));
+    if(anyDown.length)T.push(anyDown);
+    if(cs.length)T.push(cs);
+    if(keyBetter(p,anyDown.length?anyDown:(cs.length?cs:basePt))&&ks.length)T.unshift(ks);
+    if(basePt.length)T.push(basePt);
+    return T.filter(arr=>arr&&arr.length);
+  }
+
+  if(S.portal)T.unshift(S.portal.c.filter((c,i)=>validPt(c)&&tpGood(p,S.portal.c[1-i])).map(c=>[c[0],c[1]]));
+
+  const nearCakes=cs.filter(([cx,cy])=>bfs([[cx,cy]],p)[p.y]?.[p.x]<=5);
+  if(nearCakes.length)T.unshift(nearCakes);
+
+  if(myTask=='Roamer'){
+    if(safeDown.length)T.push(safeDown);
+    if(cs.length)T.push(cs);
+    const rSpots=roamerTunnelSpots(p).filter(validPt);
+    if(rSpots.length)T.push(rSpots);
+    if(basePt.length)T.push(basePt);
+    return T.filter(arr=>arr&&arr.length);
+  }
+
+  if(carrier){
+    const dCarrierBase=basePt.length?(bfs(basePt,carrier)[carrier.y]?.[carrier.x]??99):99;
+    if(cs.length)T.push(cs);
+    if(keyBetter(p,cs.length?cs:basePt)&&ks.length)T.unshift(ks);
+    const gSpots=baseGuardSpots().filter(validPt);
+    if(dCarrierBase<=6){
+      if(gSpots.length)T.push(gSpots);
+      if(basePt.length)T.push(basePt);
+    }else{
+      const eSpots=escortSpotsForCarrier(carrier).filter(validPt);
+      if(eSpots.length)T.push(eSpots);
+      if(gSpots.length)T.push(gSpots);
+      if(basePt.length)T.push(basePt);
+    }
+    return T.filter(arr=>arr&&arr.length);
+  }
+
+  const primaryGoal=cs.length?cs:(ks.length?ks:basePt);
+  const doorPlan=chooseDoorPlan(p,primaryGoal,ks);
+  if(cs.length)T.push(cs);
+  if(doorPlan&&doorPlan.needOutsideKey&&doorPlan.keys.length)T.unshift(doorPlan.keys);
+  else if(keyBetter(p,primaryGoal)&&ks.length)T.unshift(ks);
+  if(safeDown.length)T.push(safeDown);
+  if(doorPlan&&doorPlan.door&&!doorPlan.door.o&&p.key&&validPt([doorPlan.door.x,doorPlan.door.y]))T.push([[doorPlan.door.x,doorPlan.door.y]]);
+  const gSpots=baseGuardSpots().filter(validPt);
+  const closedDoorPts=S.doors.filter(d=>!d.o&&validPt([d.x,d.y])).map(d=>[d.x,d.y]);
+  T.push(ks,closedDoorPts,gSpots,basePt);
+  return T.filter(arr=>arr&&arr.length);
+}
+
+function bestRodentAct(p,list){
+  if(!list||!list.length)return null;
+  const FD=threatDist();
+  const actCount=S.P.filter(r=>r.team=='R'&&!r.pg&&!r.inb&&!r.done).length;
+  const hasDown=S.P.some(r=>r.team=='R'&&r.pg&&!r.done&&!r.sw);
+  const soloRescue=actCount===1&&hasDown;
+  const scored=list.map(a=>{
+    let s=0;
+    const lbl=a.label||'';
+    if(/Teleport/.test(lbl))s+=160;
+    else if(/Bangkitkan semua/.test(lbl))s+=150;
+    else if(/Bangkitkan/.test(lbl))s+=120;
+    else if(/Duel|Sword|Bow|Tembak/.test(lbl))s+=(soloRescue?25:75);
+    else if(/Retas Terowongan/.test(lbl))s+=(soloRescue?-40:(hasMaidOrKittenFeline()?115:65));
+    else if(/Retas Pintu/.test(lbl))s+=70;
+    else if(/Retas Jebakan|Matikan jebakan/.test(lbl))s+=(soloRescue?-30:70);
+    else if(/Pilih .* jadi Partner/.test(lbl)){
+      if(/Cleric|Engineer|Hacker|Guardian|Rider|Thief/.test(lbl))s+=65;
+      else s+=35;
+    }
+    else if(/Bawa /.test(lbl)){
+      const carrier=S.P.find(q=>q.team=='R'&&q.cake&&!q.pg&&!q.inb);
+      if(carrier&&FD[p.y]?.[p.x]>=4)s+=45;
+      else s-=30;
+    }
+    else if(/Portal/.test(lbl))s+=85;
+    return{a,s};
+  }).sort((x,y)=>y.s-x.s);
+  return scored[0].a;
+}
+
+function shoot(p,t,n){p.hits=p.hits||{};for(let i=0;i<n&&p.ar>0&&!t.pg;i++){p.ar--;const d=rnd(6);if(d<=3){const h=p.hits[t.id]=(p.hits[t.id]||0)+1;log('🏹 '+p.name+' mengenai '+t.name+' (kena '+h+'x, dadu '+d+')');if(evade(t,p))break;if(h>=3){t.pg=true;log('💥 '+t.name+' Pingsan!')}else t.stun=Math.max(t.stun,h)}else log('🏹 Panah meleset (dadu '+d+')')}}
+function hackAt(p,x,y){const d=doorAt(x,y);let ok=0;
+ if(d&&!d.o){const r=ab(p,x=>x>=(p.buff==3?4:6));if(r>=(p.buff==3?4:6)){d.o=true;S.lastDoor={x:d.x,y:d.y};log('💻 '+p.name+' membuka Pintu ('+x+','+y+'), dadu '+r)}else log('💻 Retas Pintu gagal, dadu '+r);ok=1}
+ else if(hackable(p).some(c=>c[0]==x&&c[1]==y)){const r=ab(p,x=>x<=3);if(r<=3){S.hk.push({k:x+','+y,r:1e9});log('💻 Jebakan ('+x+','+y+') mati untuk Rodent, aktif untuk Feline hanya 1x trigger, lalu CD 2 ronde (dadu '+r+')')}else log('💻 Retas Jebakan gagal, dadu '+r);ok=1}
+ if(!ok&&ch(x,y)=='T'&&!tlocked(x,y)){const r=ab(p,x=>x<=3);if(r<=3){(S.tl=S.tl||[]).push({s:tcomp(x,y),r:S.round+3});log('💻 Terowongan dikunci untuk Feline 3 ronde (dadu '+r+')')}else log('💻 Retas Terowongan gagal, dadu '+r);ok=1}
+ if(!ok)return false;S.pick=null;if(p.xu>0)p.xu--;else{S.used=true;S.first=false;endTurn()}return true}
+function descH(t,b){const g=n=>'<b style="color:#1a9850">'+n+'</b>',B=(c,n)=>'<b style="color:'+c+'">'+n+'</b>';
+ return t.replace(/(\d+) kotak/g,(m,n)=>(b==1?g((+n+1)+'↑'):B('#2a7de1',n))+' kotak').replace(/CD (\d+)/g,(m,n)=>'CD '+(b==4?g((n-1)+'↓'):B('#e67e22',n))).replace(/\b([1-6])-([1-6])\b/g,m=>b==3?(m=='1-3'?g('1-4'):m=='5-6'?g('4-6'):B('#8e44ad',m)):B('#8e44ad',m)).replace(/\b1x\b/g,m=>b==2?g('2x'):B('#2a7de1',m)).replace(/\b1 (jebakan)/g,(m,w)=>(b==2?g('2'):B('#2a7de1','1'))+' '+w).replace(/Super Stun|Stun|Pingsan/g,m=>b==5?(m=='Stun'?g('Super Stun'):m=='Super Stun'?g('Pingsan'):B('#d62828',m)):B('#d62828',m))}
+function colS(s){return s.replace(/PINGSAN/g,'<b style="color:#d62828">PINGSAN</b>').replace(/(Super Stun|Stun)/g,'<b style="color:#e67e22">$1</b>').replace(/CD \d+/g,m=>'<b style="color:#8e44ad">'+m+'</b>').replace(/kebal jebakan \d+ giliran/g,m=>'<b style="color:#16a085">'+m+'</b>')}
+function duel(r,f){(r.dk=r.dk||{})[f.id]=S.round;const a=rnd(6);let w,b=0;if(a>=(r.buff==3?5:6))w=1;else if(a==1)w=0;else{b=rnd(6);w=a>=b}
+ const t=a+(b?' vs '+b:'');if(w){inflict(f,r,2);log('🤼 '+r.name+' menang duel ('+t+'): '+f.name+' Super Stun!')}else{r.pg=true;log('🤼 '+r.name+' kalah duel ('+t+'), Pingsan.')}}
+function tcomp(x,y){const s=new Set([x+','+y]),q=[[x,y]];for(let i=0;i<q.length;i++){const[a,b]=q[i];for(const[dx,dy]of DIRS){const X=a+dx,Y=b+dy;if(ch(X,Y)=='T'&&!s.has(X+','+Y)){s.add(X+','+Y);q.push([X,Y])}}}return s}
+function tlocked(x,y){return(S.tl||[]).some(t=>S.round<t.r&&t.s.has(x+','+y))}
+function hackable(p){return TR.filter(t=>!S.hk.some(h=>h.k==t.join()&&S.round<h.r))}
+function hasMaidOrKittenFeline(){return S.P.some(f=>f.team=='F'&&!f.done&&(f.role=='Maid'||f.role=='Kitten'))}
+function hkAI(p){
+  const actCount=S.P.filter(r=>r.team=='R'&&!r.pg&&!r.inb&&!r.done).length;
+  const hasDown=S.P.some(r=>r.team=='R'&&r.pg&&!r.done&&!r.sw);
+  if(actCount<=1&&hasDown)return false;
+  const inTunnel=ch(p.x,p.y)=='T'&&!tlocked(p.x,p.y);
+  const mkThreat=hasMaidOrKittenFeline();
+  const cs=S.cakes.filter(c=>!c.t).map(c=>[c.x,c.y]);
+  const closedDoor=S.doors.some(d=>!d.o);
+  const blockedToCake=cs.length>0&&!p.key&&closedDoor&&bfs(cs,p)[p.y][p.x]>=1e9;
+  const nearTrap=TR.some(t=>!S.hk.some(h=>h.k==t.join()&&S.round<h.r)&&Math.abs(t[0]-p.x)+Math.abs(t[1]-p.y)<=5);
+  const fClose=threatDist()[p.y][p.x]<=5;
+  return (inTunnel&&mkThreat)||(mkThreat&&!fClose&&Math.random()<.65)||blockedToCake||(closedDoor&&cs.length>0&&Math.random()<.45)||(nearTrap&&!fClose&&Math.random()<.4);
+}
+const OV={Cleric:[4,'s'],Sheriff:[4,'s'],Cowboy:[4,'s'],Hookmaster:[6,'s'],Sniper:[24,'s'],Knight:[5,'s'],Rangers:[6,'s'],Hypnotist:[10,'r'],Whisperer:[6,'r'],Arbiter:[6,'r']};
+function ovl(p){if(!S||p.ai||S.over||!['roll','move','end'].includes(S.phase))return;const o=OV[p.role];if(!o||p.pg||p.stun>0||p.seal||p.inb)return;const n=o[0]+(p.buff==1&&p.team=='R'?1:0);ctx.fillStyle=o[1]=='s'?'rgba(255,140,0,.2)':'rgba(0,120,255,.17)';
+ if(o[1]=='s'){for(const[a,b]of DIRS)for(let i=1;i<=n;i++){const x=p.x+a*i,y=p.y+b*i,d=doorAt(x,y);if(ch(x,y)=='#'||d&&!d.o||p.team=='F'&&ch(x,y)=='T')break;ctx.fillRect(x*CS,y*CS,CS,CS)}}
+ else{const D=dmap(p,n,p.team=='R');for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(D[y][x]<=n&&D[y][x]>0)ctx.fillRect(x*CS,y*CS,CS,CS)}}
+function warpCell(p){const D=dmap(p,10,false);let b=null,bd=0;for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(D[y][x]>bd&&D[y][x]<=10&&emptyCell(x,y)){bd=D[y][x];b=[x,y]}return b}
+function alarmOK(x,y,Ds){Ds=Ds||S.P.filter(r=>r.team=='R'&&!r.pg&&!r.inb&&!r.done).map(r=>dmap(r,3,true));return ch(x,y)!='#'&&ch(x,y)!='R'&&ch(x,y)!='F'&&!S.P.some(q=>q.x==x&&q.y==y&&!q.done)&&Ds.every(D=>D[y][x]>3)}
+function recallGood(p){const R=S.P.filter(r=>r.team=='R'&&!r.pg&&!r.inb&&!r.done&&ch(r.x,r.y)!='T').map(r=>[r.x,r.y]);if(!R.length)return false;const D=bfs(R,p);return Math.min(...DIRS.map(([a,b])=>D[FB[1]+b][FB[0]+a]))<D[p.y][p.x]-8}
+function pairNear(p){return S.P.some(s=>s.role=='Sweetheart'&&s.pt&&(s===p||s.pt===p)&&reach(s,4,true).includes(s===p?s.pt:s))}
+function soulStart(p,q){q.pg=false;q.ctl=p;S.ret=S.cur;S.cur=S.P.indexOf(q);S.posTurn=1;S.first=true;S.used=false;S.steps=0;S.last=null;S.bonus=false;S.bonusUsed=false;S.cut=false;S.view=S.cur;S.phase='roll';log('👻 '+p.name+' merasuki '+q.name)}
+function soulBack(p){const q=p.sb;p.sb=null;p.pg=false;if(q){q.pg=true;q.ctl=null;q.ai=q.ai0}p.cd=4-(p.buff==4?1:0);log('👻 '+p.name+' kembali ke tubuhnya.')}
+function soulStay(p){return fdist()[p.y][p.x]>8}
+function soulChoice(k){const p=cp();if(S.phase!='soul')return;if(k==0){soulBack(p);S.phase='roll';S.first=true;S.used=false}else soulStart(p,p.sb);drive()}
+
+var DFT=null;
+const DRAFT_HIST_KEY='rvf_draft_recent_v1';
+function getDraftHistory(){
+  try{
+    const raw=localStorage.getItem(DRAFT_HIST_KEY);
+    const arr=raw?JSON.parse(raw):[];
+    return Array.isArray(arr)?arr.slice(-18):[];
+  }catch(e){return[]}
+}
+function recordDraftHistory(roleList){
+  try{
+    const prev=getDraftHistory();
+    const added=(roleList||[]).filter(r=>r&&r!='—');
+    if(!added.length)return;
+    localStorage.setItem(DRAFT_HIST_KEY,JSON.stringify(prev.concat(added).slice(-24)));
+  }catch(e){}
+}
+function recentRolePenalty(roleName){
+  const hist=getDraftHistory();
+  if(!hist.length)return 0;
+  let pen=0;
+  hist.forEach((r,idx)=>{
+    if(r===roleName){
+      const recency=(idx+1)/hist.length;
+      pen+=0.45+recency*0.85;
+    }
+  });
+  return Math.min(2.2,pen);
+}
+function pickBanPotential(x,s,D){
+  const tm=s.k=='p'?s.tm:s.by;
+  const oppTm=tm=='R'?'F':'R';
+  const oppPicked=Object.entries(D.pk).filter(([i])=>(+i<D.r?'R':'F')==oppTm).map(e=>e[1]);
+  const oppPool=ROLES[oppTm].filter(o=>!D.bn[oppTm].includes(o)&&!Object.values(D.pk).includes(o));
+  let pot=0;
+  oppPool.forEach(o=>{
+    if((CT[x]||[]).includes(o))pot+=0.45;
+    if((CT[o]||[]).includes(x))pot+=0.55;
+  });
+  if(oppPicked.length){
+    const matchesOpp=oppPicked.filter(o=>(CT[x]||[]).includes(o)).length;
+    pot+=matchesOpp*0.85;
+  }
+  return pot;
+}
+
+function normalizeDraftObj(D){
+  if(!D)return null;
+  const slots={};
+  for(let i=0;i<(D.n||8);i++){
+    const raw=(D.slots&&D.slots[i])||(D.slots&&D.slots[String(i)])||{};
+    slots[String(i)]={
+      ownerId:raw.ownerId||'',
+      ownerName:raw.ownerName||'',
+      role:raw.role||''
+    };
+  }
+  const pk={};
+  if(D.pk){
+    Object.entries(D.pk).forEach(([k,v])=>{if(v)pk[String(k)]=v});
+  }
+  const bl={R:{},F:{}};
+  ['R','F'].forEach(tm=>{
+    if(D.bl&&D.bl[tm]){
+      Object.entries(D.bl[tm]).forEach(([k,v])=>{if(v)bl[tm][String(k)]=v});
+    }
+  });
+  const bn={
+    R:Array.isArray(D.bn&&D.bn.R)?D.bn.R.slice():[],
+    F:Array.isArray(D.bn&&D.bn.F)?D.bn.F.slice():[]
+  };
+  return Object.assign({},D,{slots,pk,bl,bn});
+}
+function draftSlotOwner(D,s){return s.w!==undefined?s.w:(s.tm=='R'?s.i-1:D.r+s.i-1)}
+function isDraftSlotAI(D,slotIdx){
+  if(!D)return false;
+  const k=String(slotIdx);
+  if(ONLINE&&D.slots&&D.slots[k]!==undefined){
+    return !D.slots[k].ownerId;
+  }
+  return !!(D.ai&&D.ai[slotIdx]);
+}
+function seatMatches(slotIdx,actorId){
+  const pid=actorId||(window.MIRROR?PEER_ID:(ACT||PEER_ID));
+  if(!ONLINE)return true;
+  const k=String(slotIdx);
+  if(DFT&&DFT.slots&&DFT.slots[k]!==undefined){
+    const owner=DFT.slots[k].ownerId;
+    if(owner)return owner===pid;
+    return !!window.HOSTING&&pid===PEER_ID;
+  }
+  if(ROOM_SLOTS&&(ROOM_SLOTS[k]!==undefined||ROOM_SLOTS[slotIdx]!==undefined)){
+    const sl=ROOM_SLOTS[k]||ROOM_SLOTS[slotIdx];
+    const owner=sl&&sl.ownerId;
+    if(owner)return owner===pid;
+    return !!window.HOSTING&&pid===PEER_ID;
+  }
+  return !!window.HOSTING&&pid===PEER_ID;
+}
+function draftStart(){
+  const n=+$('n').value,[r,f]=FORM[n];
+  const slotsSnapshot={};
+  const ai=[];
+  for(let i=0;i<n;i++){
+    const sl=ROOM_SLOTS[i]||ROOM_SLOTS[String(i)]||{};
+    slotsSnapshot[String(i)]={ownerId:sl.ownerId||'',ownerName:sl.ownerName||'',role:sl.role||defaultRoleForSlot(i,n)};
+    ai.push(ONLINE?!sl.ownerId:([...document.querySelectorAll('.ai')][i]?.value=='1'));
+  }
+  const sl={R:n<=4?[1]:[1,2],F:n<=4?[r]:[r,r+1]};
+  const seq={3:['R1','R2','F1'],4:['R1','R2','F1','R3'],5:['R1','R2','F1','R3','F2'],6:['R1','R2','F1','R3','F2','R4'],7:['R1','R2','F1','R3','F2','OB','R4','F3'],8:['R1','R2','F1','R3','F2','OB','R4','F3','R5']}[n];
+  const st=[{k:'blind',team:'R'},{k:'blind',team:'F'},{k:'reveal'}];
+  seq.forEach(t=>{if(t=='OB')st.push({k:'b',by:'R',tm:'F',w:3,open:1},{k:'b',by:'F',tm:'R',w:r+2,open:1});else st.push({k:'p',tm:t[0],i:+t[1]})});
+  DFT=normalizeDraftObj({n,r,f,ai,slots:slotsSnapshot,st,i:0,pk:{},bn:{R:[],F:[]},sl,bl:{R:{},F:{}}});
+  syncPanelsVisibility();
+  draftNext();
+}
+function slotName(i){
+  const D=DFT;
+  if(!D)return 'Slot '+(i+1);
+  const k=String(i);
+  const base=i<D.r?'Rodent '+(i+1):'Feline '+(i-D.r+1);
+  const ow=(D.slots&&D.slots[k]&&D.slots[k].ownerName)||(ROOM_SLOTS&&(ROOM_SLOTS[k]||ROOM_SLOTS[i])&&(ROOM_SLOTS[k]||ROOM_SLOTS[i]).ownerName);
+  return ow?base+' ('+ow+')':base;
+}
+function bestBlind(pool,T,D){return pool.map(x=>[draftScore(x,{k:'b',by:T,tm:T=='R'?'F':'R'},D),x]).sort((a,b)=>b[0]-a[0])[0][1]}
+function buildBlindHTML(T){
+  const D=DFT;
+  if(!D)return '';
+  const sl=D.sl[T],oth=T=='R'?'F':'R',all=ROLES[oth],chosen=Object.values(D.bl[T]||{});
+  let h='<b>🔒 Ban Fase 1 — tim '+(T=='R'?'Rodent':'Feline')+' (buta terhadap lawan)</b><br><small>Pilih peran '+(oth=='R'?'Rodent':'Feline')+' yang di-ban. Bisa diganti sebelum dikunci.</small>';
+  sl.forEach(i=>{
+    const sel=(D.bl[T]||{})[i]||(D.bl[T]||{})[String(i)];
+    const canEdit=!ONLINE||seatMatches(i);
+    h+='<div style="margin:6px 0"><b>'+slotName(i)+'</b>: ';
+    if(isDraftSlotAI(D,i))h+='<i>AI memilih otomatis ('+(sel||'...')+')</i>';
+    else if(!canEdit)h+='<i>Menunggu '+slotName(i)+' ('+(sel||'belum pilih')+')</i>';
+    else h+=all.map(x=>'<button type="button"'+(sel==x?' class="p"':'')+(chosen.includes(x)&&sel!=x?' disabled':'')+' onclick="blindSet(\''+T+'\','+i+',\''+x+'\')">'+x+'</button>').join(' ');
+    h+='</div>';
+  });
+  const canLock=!ONLINE||sl.some(i=>!isDraftSlotAI(D,i)&&seatMatches(i));
+  h+='<button type="button" class="p" '+(sl.every(i=>(D.bl[T]||{})[i]||(D.bl[T]||{})[String(i)])&&canLock?'':'disabled')+' onclick="blindLock(\''+T+'\')">🔒 Kunci ban tim</button>';
+  return h;
+}
+function blindUI(T){
+  $('draft').innerHTML=buildBlindHTML(T);
+}
+function blindSet(T,i,x,actorId){
+  const pid=actorId||PEER_ID;
+  if(window.MIRROR){sendCmd({t:'dblind',team:T,i,x});return}
+  if(!DFT||!seatMatches(i,pid))return;
+  DFT.bl[T][String(i)]=x;blindUI(T);if(window.HOSTING)bcastDraft();
+}
+function blindLock(T){
+  if(window.MIRROR){sendCmd({t:'dlock',team:T});return}
+  const D=DFT;if(!D||!D.sl[T].every(i=>D.bl[T][i]||D.bl[T][String(i)]))return;D.i++;draftNext();
+}
+function draftNext(){
+  const D=DFT;if(!D)return;
+  if(D.i>=D.st.length)return draftEnd();
+  if(window.MIRROR){$('draft').innerHTML=renderMirrorDraftHTML(D);return}
+  const s=D.st[D.i];
+  if(s.k=='blind'){
+    const T=s.team,oth=T=='R'?'F':'R';
+    D.sl[T].forEach(i=>{if(isDraftSlotAI(D,i)&&!D.bl[T][String(i)]){const taken=Object.values(D.bl[T]),pool=ROLES[oth].filter(x=>!taken.includes(x));D.bl[T][String(i)]=bestBlind(pool,T,D)}});
+    if(D.sl[T].every(i=>isDraftSlotAI(D,i))){D.i++;return draftNext()}
+    blindUI(T);if(window.HOSTING)bcastDraft();return;
+  }
+  if(s.k=='reveal'){
+    if(!D.bn.F.length&&!D.bn.R.length){
+      D.sl.R.forEach(i=>ifPresent(D.bl.R[i]||D.bl.R[String(i)],x=>D.bn.F.push(x)));
+      D.sl.F.forEach(i=>ifPresent(D.bl.F[i]||D.bl.F[String(i)],x=>D.bn.R.push(x)));
+    }
+    if(!ONLINE&&D.ai.every(Boolean)){D.i++;return draftNext()}
+    $('draft').innerHTML='<b>🔓 Ban terungkap</b><div style="margin:6px 0">Tim Rodent mem-ban (Feline): <b>'+D.bn.F.join(', ')+'</b><br>Tim Feline mem-ban (Rodent): <b>'+D.bn.R.join(', ')+'</b></div><button type="button" class="p" onclick="draftRevealNext()">Lanjut ke Pick</button>';
+    if(window.HOSTING)bcastDraft();return;
+  }
+  const pool=ROLES[s.tm].filter(x=>!D.bn[s.tm].includes(x)&&!Object.values(D.pk).includes(x)),who=draftSlotOwner(D,s);
+  if(isDraftSlotAI(D,who))return draftDo(bestPick(pool,s,D));
+  const mineTurn=!ONLINE||seatMatches(who);
+  $('draft').innerHTML='<b>Draft Pick ('+(D.i+1)+'/'+D.st.length+')</b><br>'+(s.k=='p'?slotName(who)+' memilih peran':slotName(who)+' mem-BAN 1 peran '+(s.tm=='R'?'Rodent':'Feline')+' (terbuka)')
+    +(mineTurn?'<div style="margin:6px 0">'+pool.map(x=>'<button type="button" onclick="draftDo(\''+x+'\')">'+x+'</button>').join(' ')+'</div>':'<div style="margin:6px 0"><i>Menunggu '+slotName(who)+'…</i></div>')
+    +'<small>Dipilih: '+Object.values(D.pk).join(', ')+' · Ban: '+D.bn.R.concat(D.bn.F).join(', ')+'</small>';
+  if(window.HOSTING)bcastDraft();
+}
+function ifPresent(v,fn){if(v)fn(v)}
+function draftRevealNext(){if(window.MIRROR){sendCmd({t:'drev'});return}if(!DFT)return;DFT.i++;draftNext()}
+function renderMirrorDraftHTML(D){
+  D=normalizeDraftObj(D);
+  if(!D||!Array.isArray(D.st)||D.i>=D.st.length)return '<b>Menyiapkan pertandingan…</b>';
+  const s=D.st[D.i];if(!s)return '<b>Menyiapkan fase draft…</b>';
+  if(s.k=='blind')return buildBlindHTML(s.team);
+  if(s.k=='reveal'){
+    return '<b>🔓 Ban terungkap</b><div style="margin:6px 0">Tim Rodent mem-ban (Feline): <b>'+(D.bn.F||[]).join(', ')+'</b><br>Tim Feline mem-ban (Rodent): <b>'+(D.bn.R||[]).join(', ')+'</b></div><button type="button" class="p" onclick="draftRevealNext()">Lanjut ke Pick</button>';
+  }
+  const pool=ROLES[s.tm].filter(x=>!(D.bn[s.tm]||[]).includes(x)&&!Object.values(D.pk||{}).includes(x)),who=draftSlotOwner(D,s);
+  const mineTurn=seatMatches(who);
+  return '<b>Draft Pick ('+(D.i+1)+'/'+D.st.length+')</b><br>'+(s.k=='p'?slotName(who)+' memilih peran':slotName(who)+' mem-BAN 1 peran '+(s.tm=='R'?'Rodent':'Feline')+' (terbuka)')
+    +(mineTurn?'<div style="margin:6px 0">'+pool.map(x=>'<button type="button" onclick="draftDo(\''+x+'\')">'+x+'</button>').join(' ')+'</div>':'<div style="margin:6px 0"><i>Menunggu '+slotName(who)+' memilih…</i></div>')
+    +'<small>Dipilih: '+Object.values(D.pk||{}).join(', ')+' · Ban: '+(D.bn.R||[]).concat(D.bn.F||[]).join(', ')+'</small>';
+}
+function renderMirrorDraft(D){
+  DFT=normalizeDraftObj(D);
+  $('draft').innerHTML=renderMirrorDraftHTML(DFT);
+}
+function rodentPickSlotStep(D){
+  const rodentPicksSoFar=D.st.slice(0,D.i).filter(st=>st.k=='p'&&st.tm=='R').length;
+  return Math.min(rodentPicksSoFar,RODENT_PICK_PRIORITY.length-1);
+}
+function draftScore(x,s,D){
+  const tm=s.k=='p'?s.tm:s.by;
+  const mine=Object.entries(D.pk).filter(([i])=>(+i<D.r?'R':'F')==tm).map(e=>e[1]);
+  const opp=Object.entries(D.pk).filter(([i])=>(+i<D.r?'R':'F')!=tm).map(e=>e[1]);
+  const pot=pickBanPotential(x,s,D);
+  const histPen=recentRolePenalty(x);
+  let v=(Math.random()-.25)*0.85;
+  if(s.k=='p'){
+    opp.forEach(o=>{if((CT[x]||[]).includes(o))v+=2.1;if((CT[o]||[]).includes(x))v-=1.8});
+    v+=pot*0.5-histPen*0.75;
+    if(tm=='R'){
+      mine.forEach(m=>{if((ROLE_SYNERGY[x]||[]).includes(m)||(ROLE_SYNERGY[m]||[]).includes(x))v+=1.4});
+      const job=ROLE_JOB[x];
+      const pickIdx=rodentPickSlotStep(D);
+      const prioList=RODENT_PICK_PRIORITY[pickIdx]||['escort'];
+      const prioRank=prioList.indexOf(job);
+      const countJob=mine.filter(m=>ROLE_JOB[m]==job).length;
+      const countRoam=mine.filter(m=>ROLE_JOB[m]=='roamer').length;
+      const countCtrl=mine.filter(m=>ROLE_JOB[m]=='control').length;
+
+      if(prioRank===0)v+=6.5;
+      else if(prioRank===1)v+=4.2;
+      else v-=3.2;
+
+      if(job=='roamer'&&countRoam>=2)v-=5.5;
+      if(job=='control'&&countCtrl>=2)v-=5.5;
+      if(job=='carrier'&&countJob>=1&&pickIdx>=1)v-=2.2;
+    }
+    v+=(STR[x]||0)*0.65;
+  }else{
+    mine.forEach(m=>{if((CT[x]||[]).includes(m))v+=2.1;if((CT[m]||[]).includes(x))v-=0.8});
+    v+=pot*0.75-histPen*0.6;
+    v+=(STR[x]||0)*0.85;
+  }
+  return v;
+}
+function bestPick(pool,s,D){return pool.map(x=>[draftScore(x,s,D),x]).sort((a,b)=>b[0]-a[0])[0][1]}
+function draftDo(x,actorId){
+  const pid=actorId||PEER_ID;
+  if(window.MIRROR){sendCmd({t:'dpick',x});return}
+  const D=DFT;if(!D)return;
+  const s=D.st[D.i];if(!s)return;
+  const who=draftSlotOwner(D,s);
+  if(ONLINE&&!seatMatches(who,pid))return;
+  if(s.k=='p')D.pk[String(who)]=x;else D.bn[s.tm].push(x);
+  D.i++;draftNext();
+}
+function draftEnd(){
+  const D=DFT,roles=[];
+  for(let i=0;i<D.n;i++){
+    const k=String(i);
+    roles[i]=D.pk[k]||D.pk[i]||(D.slots&&D.slots[k]&&D.slots[k].role)||defaultRoleForSlot(i,D.n);
+    if(ONLINE&&ROOM_SLOTS[k])ROOM_SLOTS[k].role=roles[i];
+  }
+  $('draft').hidden=true;DRF=1;
+  if(window.HOSTING)bcastDraft(null);
+  launchMatch(roles);
+}
+
+const BLESS={Thief:3,Survivor:7,Wrestler:5,Engineer:2,Teleporter:4,Soulmancer:4,Cleric:6,Sheriff:5,Rider:2,Guardian:2,Whisperer:1,Knight:5,Hacker:3,Sweetheart:8};
+const BLS={Thief:'Evasion: 1-3 menjadi 1-4 untuk lolos.',Survivor:'Resistance: mengabaikan seluruh Jebakan.',Wrestler:'Duel: Feline yang kalah menjadi Pingsan.',Engineer:'Inflator: hingga 2 Jebakan per giliran, maksimal 2 nonaktif di arena.',Teleporter:'Reset: CD Portal menjadi 3 giliran.',Soulmancer:'Soul Blast: CD menjadi 2 giliran.',Cleric:'Resurrection: menghilangkan status semua Rodent dalam jangkauan, bukan satu.',Sheriff:'Justice Shoot: Feline menjadi Pingsan saat terkena.',Rider:'Passenger Seat: penumpang maksimal 2.',Guardian:'Shield Area: 2x per ronde.',Whisperer:'Whisper: jarak menjadi 8 kotak.',Knight:'Sword: Pingsan. Bow: Super Stun dan jarak 6 kotak lurus.',Hacker:'Hacking: Pintu terkunci terbuka dengan hasil 4-6.',Sweetheart:'Partner: bisa meminjam kemampuan Partner walau Partner tak bisa memakainya (mis. disegel Arbiter). Jika Sweetheart memegang Kue, Partner ikut mendapat Blessing.'};
+function bsync(){S.P.forEach(p=>{if(p.team!='R')return;const on=MODE!='fast'&&(p.cake||p.bp||S.P.some(s=>s.role=='Sweetheart'&&s.pt===p&&s.cake));p.buff=on?(BLESS[p.role]||0):0})}
+function emptyCell(x,y){return ch(x,y)=='.'&&!TR.some(t=>t[0]==x&&t[1]==y)&&!S.keys.some(k=>!k.t&&k.x==x&&k.y==y)&&!S.cakes.some(k=>!k.t&&k.x==x&&k.y==y)&&!doorAt(x,y)&&!S.P.some(q=>q.x==x&&q.y==y&&!q.done)}
+function okCell(x,y){return ch(x,y)!='#'&&ch(x,y)!='R'&&ch(x,y)!='F'&&!TR.some(t=>t[0]==x&&t[1]==y)&&!S.keys.some(k=>!k.t&&k.x==x&&k.y==y)&&!S.cakes.some(k=>!k.t&&k.x==x&&k.y==y)&&!doorAt(x,y)&&!S.P.some(q=>q.x==x&&q.y==y&&!q.done&&!(q.team=='R'&&q.pg))}
+function rescueGood(p){const FD=threatDist(),R=S.P.filter(r=>r.team=='R'&&r.pg&&!r.done&&!r.sw&&FD[r.y][r.x]>=8).map(r=>[r.x,r.y]);if(!R.length)return false;return bfs(R,p)[p.y][p.x]<=40}
+function wmap(src,p){const FD=threatDist(),D=Array.from({length:N},()=>Array(N).fill(1e9)),q=[];src.forEach(([x,y])=>{D[y][x]=0;q.push([x,y])});
+ for(let qi=0;qi<q.length;qi++){const[x,y]=q[qi];for(const[a,b]of DIRS){const X=x+a,Y=y+b;if(!passable(p,X,Y))continue;const f=FD[Y][X],c=1+(f<=2?28:f<=5?9:f<=8?2:0);if(D[y][x]+c<D[Y][X]){D[Y][X]=D[y][x]+c;q.push([X,Y])}}}return D}
+function keyBetter(p,goal){if(p.key||!goal.length||!S.keys.some(k=>!k.t)||!S.doors.some(d=>!d.o))return false;const c0=wmap(goal,p)[p.y][p.x];p.key=true;const c1=wmap(goal,p)[p.y][p.x];p.key=false;return c1<c0-20||(c0>=1e8&&c1<1e8)}
+function isChaser(p,cs){const rk=S.P.filter(r=>r.team=='R'&&!r.pg&&!r.inb&&!r.done&&!r.cake&&!r.sb).map(r=>[bfs(cs,r)[r.y][r.x],r.id]).sort((a,b)=>a[0]-b[0]);return rk.slice(0,S.need==2?3:2).some(a=>a[1]==p.id)}
+function moreCake(p){const cs=S.cakes.filter(c=>!c.t).map(c=>[c.x,c.y]);return S.delivered<S.need&&cs.length>0&&!S.P.some(q=>q.team=='R'&&q.cake&&!q.pg)&&isChaser(p,cs)}
+function baseSafe(){const FD=threatDist();return Math.min(...DIRS.map(([a,b])=>FD[RB[1]+b][RB[0]+a]))>8}
+function stallAI(p,d){if(d>=5)return 2;const FD=threatDist(),D=dmap(p,d+2,true);let m=1e9;for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(D[y][x]<=d+2&&ch(x,y)!='T')m=Math.min(m,FD[y][x]);return m<=7?0:2}
+function engTrap(p){const rs=[p,...S.P.filter(r=>r!==p&&r.team=='R'&&!r.pg&&!r.inb&&!r.done)];let best=null;for(const r of rs){const T0=targets(r).find(s=>s.length&&bfs(s,r)[r.y][r.x]<1e9);if(!T0)continue;const D=bfs(T0,r),P0=D[r.y][r.x],ahead=t=>D[t[1]][t[0]]<P0&&Math.abs(t[0]-r.x)+Math.abs(t[1]-r.y)<=8;if(S.off.some(k=>ahead(k.split(',').map(Number))))return null;if(!best){const c=TR.filter(t=>!S.off.includes(t.join())&&ahead(t)).sort((a,b)=>Math.abs(a[0]-r.x)+Math.abs(a[1]-r.y)-Math.abs(b[0]-r.x)-Math.abs(b[1]-r.y))[0];if(c)best=c}}return best}
+function fTargets(p){const base=fTargetsOld(p);if(p.role=='Maid'){const ins=S.P.filter(r=>r.team=='R'&&!r.pg&&!r.inb&&!r.done&&ch(r.x,r.y)=='T');if(ins.length){const mo=[];ins.forEach(r=>tcomp(r.x,r.y).forEach(k=>{const[x,y]=k.split(',').map(Number);DIRS.forEach(([a,b])=>{if(ch(x+a,y+b)=='.')mo.push([x+a,y+b])})}));return[mo,...base]}}return base}
+
+window.HOSTING=0;window.MIRROR=0;
+let CODE='',HOST_PEER_ID='',LOCKED_N=4,SEQ=0,LASTN={},NLOBBY=[],NG=[],NG_MAP={},BT=null,BUSY=0,DIRTY=0,LASTS='',NV=0,MYSEAT='H',ACT=null;
+let FB_APP=null,FB_DB=null,FB_API=null,FB_UNSUBS=[];
+const PEER_ID='p_'+Math.random().toString(36).slice(2,10);
+
+const FIREBASE_CONFIG={
+  apiKey:"AIzaSyDVASmUthWq80c5Wg_rD2HXDHX5H5yaVxs",
+  authDomain:"rodent-vs-feline.firebaseapp.com",
+  databaseURL:"https://rodent-vs-feline-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId:"rodent-vs-feline",
+  storageBucket:"rodent-vs-feline.firebasestorage.app",
+  messagingSenderId:"235854859209",
+  appId:"1:235854859209:web:f134d3411ec807a2473618",
+  measurementId:"G-J5RP020MJ2"
+};
+
+function actor(){return S.ctl?S.ctl.by:cp()}
+function mine(){if(!ONLINE)return true;const p=actor();if(!p||p.ai)return false;return(p.ctl?p.ctl.seat:p.seat)===(ACT||MYSEAT)}
+function ser(){return JSON.stringify(S,function(k,v){if(k[0]=='_')return undefined;if(v instanceof Set)return{$set:[...v]};if(v&&typeof v=='object'&&v.team&&v.id!==undefined&&v.name!==undefined&&this!==S.P)return{$p:v.id};return v})}
+function deser(s){const o=JSON.parse(s),fx=v=>{if(v&&typeof v=='object'){if(v.$p!==undefined)return o.P[v.$p];if(v.$set)return new Set(v.$set);for(const k in v)v[k]=fx(v[k])}return v};o.P.forEach(p=>{for(const k in p)p[k]=fx(p[k])});for(const k in o)if(k!='P')o[k]=fx(o[k]);return o}
+function bcast(){clearTimeout(BT);BT=setTimeout(flush,120)}
+async function flush(){if(!FB_DB||!FB_API||!CODE||!window.HOSTING)return;if(BUSY){DIRTY=1;return}BUSY=1;try{do{DIRTY=0;const s=S?ser():'null';if(s!==LASTS){LASTS=s;const{ref,set}=FB_API;await set(ref(FB_DB,'rvf/'+CODE+'/state'),{v:++NV,s,ts:Date.now()})}}while(DIRTY)}catch(e){}BUSY=0}
+
+function occupiedSlotsCount(){
+  return Object.values(ROOM_SLOTS).filter(sl=>sl&&sl.ownerId).length;
+}
+
+async function updateRoomIndexStatus(status){
+  if(!FB_DB||!FB_API||!CODE||!window.HOSTING)return;
+  const{ref,set}=FB_API;
+  await set(ref(FB_DB,'rvfRooms/'+CODE),{
+    code:CODE,
+    mode:MODE,
+    n:+$('n').value,
+    occupied:occupiedSlotsCount(),
+    hostName:activeNick('Host'),
+    status:status||(S?'playing':'lobby'),
+    updatedAt:Date.now()
+  }).catch(()=>{});
+}
+
+async function bcastLobby(extra){
+  if(!FB_DB||!FB_API||!CODE||!window.HOSTING)return;
+  const{ref,set}=FB_API;
+  const payload=Object.assign({
+    mode:MODE,
+    map:+$('map').value,
+    n:+$('n').value,
+    locked:true,
+    slots:ROOM_SLOTS,
+    events:ROOM_EVENTS.slice(-20),
+    ts:Date.now()
+  },extra||{});
+  await set(ref(FB_DB,'rvf/'+CODE+'/lobby'),payload).catch(()=>{});
+  await updateRoomIndexStatus(S?'playing':'lobby');
+}
+function pushLobbyConfig(){if(window.HOSTING)bcastLobby()}
+
+async function bcastDraft(overrideObj){
+  if(!FB_DB||!FB_API||!CODE||!window.HOSTING)return;
+  const{ref,set}=FB_API;
+  const payload=overrideObj===null?null:{mode:MODE,map:+$('map').value,n:+$('n').value,dft:normalizeDraftObj(DFT),ts:Date.now()};
+  await set(ref(FB_DB,'rvf/'+CODE+'/draft'),payload).catch(()=>{});
+}
+
+function removeCurrentRoomPresence(){
+  if(!FB_DB||!FB_API||!CODE)return;
+  const{ref,remove}=FB_API;
+  if(window.HOSTING){
+    remove(ref(FB_DB,'rvf/'+CODE)).catch(()=>{});
+    remove(ref(FB_DB,'rvfRooms/'+CODE)).catch(()=>{});
+  }else if(window.MIRROR){
+    remove(ref(FB_DB,'rvf/'+CODE+'/peers/'+PEER_ID)).catch(()=>{});
+  }
+}
+
+function clearFbListeners(){FB_UNSUBS.forEach(fn=>{try{if(typeof fn=='function')fn()}catch(e){}});FB_UNSUBS=[]}
+
+async function netInit(){
+  if(FB_DB&&FB_API)return true;
+  try{
+    const [{initializeApp},dbMod]=await Promise.all([
+      import('https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js'),
+      import('https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js')
+    ]);
+    FB_APP=FB_APP||initializeApp(FIREBASE_CONFIG);
+    FB_DB=dbMod.getDatabase(FB_APP);
+    FB_API=dbMod;
+    return true;
+  }catch(e){
+    $('nst').textContent='Gagal memuat Firebase SDK. Pastikan koneksi internet & halaman via http/https.';
+    return false;
+  }
+}
+
+function renderActiveRoomsList(roomsObj){
+  const listEl=$('roomList');
+  if(!listEl)return;
+  const now=Date.now();
+  const rawList=Object.entries(roomsObj||{}).map(([k,r])=>Object.assign({code:k},r||{}));
+  const entries=rawList.filter(r=>r&&r.code&&(now-(r.updatedAt||0)<24*60*60*1000)).sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0));
+  if(!entries.length){
+    listEl.innerHTML='<small>Belum ada room aktif saat ini. Buat room baru di atas atau gabung pakai kode room.</small>';
+    return;
+  }
+  listEl.innerHTML=entries.map(r=>{
+    const modeLabel=r.mode=='draft'?'Draft Pick':r.mode=='fast'?'Fast Mode':'Normal Mode';
+    const isLive=r.status=='playing';
+    return '<div class="room-item">'
+      +'<div><b>Room '+r.code+'</b> · '+(r.hostName||'Host')+'<br>'
+      +'<small>'+modeLabel+' · '+(r.occupied||0)+'/'+(r.n||4)+' slot terisi · '
+      +'<span class="badge '+(isLive?'b-live':'b-ok')+'">'+(isLive?'Sedang Main':'Di Lobby')+'</span></small></div>'
+      +'<button type="button" onclick="joinRoomByCode(\''+r.code+'\')">Gabung</button>'
+      +'</div>';
+  }).join('');
+}
+
+async function refreshActiveRooms(){
+  if(!await netInit())return;
+  const{ref,get}=FB_API;
+  try{
+    const snap=await get(ref(FB_DB,'rvfRooms'));
+    renderActiveRoomsList(snap.val()||{});
+  }catch(e){
+    $('roomList').innerHTML='<small>Gagal memuat daftar room (cek Firebase Rules / koneksi).</small>';
+  }
+}
+
+async function showNet(){
+  syncNick($('nickMenu')?.value||'');
+  removeCurrentRoomPresence();
+  clearFbListeners();
+  ONLINE=0;window.HOSTING=0;window.MIRROR=0;ROOM_LOCKED=false;ROOM_SLOTS={};ROOM_EVENTS=[];CONNECTED_PEERS_MAP={};
+  $('menu').hidden=true;$('net').hidden=false;$('setup').hidden=true;$('game').hidden=true;$('draft').hidden=true;$('rc').hidden=true;$('chatc').hidden=true;
+  $('nst').textContent='';$('nst2').textContent='';$('peerRoleBox').innerHTML='';
+  renderRoomEventsUI();
+  if(await netInit()){
+    const{ref,onValue,get}=FB_API;
+    get(ref(FB_DB,'rvfRooms')).then(snap=>renderActiveRoomsList(snap.val()||{})).catch(()=>{});
+    FB_UNSUBS.push(onValue(ref(FB_DB,'rvfRooms'),snap=>renderActiveRoomsList(snap.val()||{}),()=>{$('roomList').innerHTML='<small>Daftar room dibatasi aturan Firebase.</small>'}));
+  }
+}
+
+async function netHost(){
+  syncNick($('nnick')?.value||'');
+  if(!await netInit())return;
+  clearFbListeners();
+  CODE=Math.random().toString(36).slice(2,6);
+  const chosenMode=$('netModeSel')?.value||'normal';
+  const chosenCount=+($('netCountSel')?.value||4);
+  MODE=chosenMode;
+  LOCKED_N=chosenCount;
+  ROOM_LOCKED=true;
+  HOST_PEER_ID=PEER_ID;
+  $('modeSel').value=MODE;
+  $('modeSel').disabled=true;
+  $('n').value=LOCKED_N;
+  $('n').disabled=true;
+
+  const{ref,set,onValue,onDisconnect}=FB_API;
+  ONLINE=1;window.HOSTING=1;window.MIRROR=0;MYSEAT='H';NLOBBY=[];NG_MAP={};LASTN={};LASTC={};CONNECTED_PEERS_MAP={};
+  CNAME=activeNick('Host');
+  ROOM_EVENTS=[];
+  ensureRoomSlotsInitialized(LOCKED_N);
+  addRoomEvent('Room '+CODE+' dibuat ('+(MODE=='draft'?'Draft Pick':MODE=='fast'?'Fast Mode':'Normal Mode')+', '+LOCKED_N+' pemain). Mode & jumlah pemain dikunci.');
+
+  const roomRef=ref(FB_DB,'rvf/'+CODE);
+  const indexRef=ref(FB_DB,'rvfRooms/'+CODE);
+  await set(ref(FB_DB,'rvf/'+CODE+'/meta'),{host:PEER_ID,hostName:CNAME,mode:MODE,n:LOCKED_N,createdAt:Date.now()});
+  onDisconnect(roomRef).remove();
+  onDisconnect(indexRef).remove();
+
+  const peersRef=ref(FB_DB,'rvf/'+CODE+'/peers');
+  FB_UNSUBS.push(onValue(peersRef,snap=>{
+    const val=snap.val()||{};
+    const list=Object.entries(val).filter(([id,d])=>id!==PEER_ID&&d&&d.name).map(([id,d])=>({peer:id,presence:d}));
+    netPeers(list);
+  }));
+  $('chatc').hidden=false;
+  $('net').hidden=true;
+  $('onlineRoomMeta').hidden=false;
+  $('onlineRoomMeta').innerHTML='Room <b>'+CODE+'</b> · Mode: <b>'+(MODE=='draft'?'Draft Pick':MODE=='fast'?'Fast Mode':'Normal Mode')+'</b> · Kapasitas: <b>'+LOCKED_N+' pemain</b> <span class="badge b-lock">Terkunci</span>';
+  $('setupHint').textContent='Sebagai Room Master, mode dan jumlah pemain terkunci. Kamu bisa pilih slot sendiri, Kick peserta, atau Mulai pertandingan.';
+  $('setup').hidden=false;
+  roster();
+  bcastLobby();
+}
+
+function joinRoomByCode(codeStr){
+  if($('ncode'))$('ncode').value=codeStr;
+  netJoin();
+}
+
+async function netJoin(){
+  syncNick($('nnick')?.value||'');
+  const c=$('ncode').value.trim().toLowerCase().replace(/[^a-z0-9]/g,'');
+  if(!c||!await netInit())return;
+  clearFbListeners();
+  const{ref,set,get,onValue,onDisconnect}=FB_API;
+  const metaSnap=await get(ref(FB_DB,'rvf/'+c+'/meta')).catch(()=>null);
+  if(!metaSnap||!metaSnap.exists()){
+    $('nst').textContent='Room "'+c+'" tidak ditemukan atau sudah ditutup.';
+    return;
+  }
+  const meta=metaSnap.val()||{};
+  CODE=c;HOST_PEER_ID=meta.host||'';
+  ONLINE=1;window.HOSTING=0;window.MIRROR=1;MYSEAT=PEER_ID;LASTC={};CONNECTED_PEERS_MAP={};ROOM_EVENTS=[];
+  CNAME=activeNick('Pemain '+PEER_ID.slice(-3));
+  const meRef=ref(FB_DB,'rvf/'+CODE+'/peers/'+PEER_ID);
+  await set(meRef,{name:CNAME,ready:false,joinedAt:Date.now()});
+  onDisconnect(meRef).remove();
+  $('chatc').hidden=false;
+  $('net').hidden=true;
+
+  FB_UNSUBS.push(onValue(ref(FB_DB,'rvf/'+CODE+'/kicked/'+PEER_ID),snap=>{
+    if(snap.exists()){
+      alert('Kamu dikeluarkan dari room oleh Room Master.');
+      fullResetToMenu();
+    }
+  }));
+
+  FB_UNSUBS.push(onValue(ref(FB_DB,'rvf/'+CODE+'/peers'),snap=>{
+    const val=snap.val()||{};
+    const nextPeers={};
+    Object.entries(val).forEach(([id,d])=>{
+      if(id!==PEER_ID&&d&&d.name){
+        nextPeers[id]={name:String(d.name).slice(0,16),ready:!!d.ready};
+      }
+    });
+    CONNECTED_PEERS_MAP=nextPeers;
+    const list=Object.entries(nextPeers).map(([id,d])=>({peer:id,presence:d}));
+    chatPeers(list);
+    $('nst2').textContent='Peserta online: '+(list.map(p=>p.presence.name).join(', ')||'(hanya kamu)');
+    renderRoomParticipantsUI();
+    updateStartButtonState();
+  }));
+
+  FB_UNSUBS.push(onValue(ref(FB_DB,'rvf/'+CODE+'/lobby'),snap=>{
+    const lb=snap.val();
+    if(!lb||!window.MIRROR)return;
+    if(lb.mode){MODE=lb.mode;$('modeSel').value=MODE;$('modeSel').disabled=true}
+    if(lb.n!=null){LOCKED_N=+lb.n;ROOM_LOCKED=true;$('n').value=LOCKED_N;$('n').disabled=true}
+    if(lb.map!=null&&$('map')){$('map').value=lb.map;setMap(+lb.map)}
+    ROOM_SLOTS=lb.slots||{};
+    if(Array.isArray(lb.events)){
+      ROOM_EVENTS=lb.events;
+      renderRoomEventsUI();
+    }
+    $('onlineRoomMeta').hidden=false;
+    $('onlineRoomMeta').innerHTML='Room <b>'+CODE+'</b> · Mode: <b>'+(MODE=='draft'?'Draft Pick':MODE=='fast'?'Fast Mode':'Normal Mode')+'</b> · Kapasitas: <b>'+LOCKED_N+' pemain</b> <span class="badge b-lock">Terkunci</span>';
+    $('setupHint').textContent='Pilih slot Rodent/Feline milikmu (dan role jika Normal Mode), lalu klik Siap. Peserta lain tidak bisa mengubah pilihanmu.';
+    if(!S&&!DFT){
+      syncPanelsVisibility();
+      roster();
+    }else if(DFT){
+      renderMirrorDraft(DFT);
+    }
+  }));
+
+  FB_UNSUBS.push(onValue(ref(FB_DB,'rvf/'+CODE+'/draft'),snap=>{
+    const d=snap.val();
+    if(!d||!d.dft){
+      if(window.MIRROR&&DFT){
+        DFT=null;DRF=0;
+        syncPanelsVisibility();
+        if(!S)roster();
+      }
+      return;
+    }
+    MODE=d.mode||'draft';
+    if($('modeSel'))$('modeSel').value=MODE;
+    if($('map')&&d.map!=null){$('map').value=d.map;setMap(+d.map)}
+    if($('n')&&d.n!=null){$('n').value=d.n}
+    DFT=normalizeDraftObj(d.dft);
+    syncPanelsVisibility();
+    renderMirrorDraft(DFT);
+  }));
+
+  FB_UNSUBS.push(onValue(ref(FB_DB,'rvf/'+CODE+'/state'),snap=>{
+    const v=snap.val();
+    if(!v||!v.s)return;
+    try{
+      if(v.s=='null'){
+        resetMatchStateOnly();
+        syncPanelsVisibility();
+        if(window.MIRROR)roster();
+        return;
+      }
+      S=deser(v.s);
+      if(S.mode)MODE=S.mode;
+      syncPanelsVisibility();
+      ui();draw();
+    }catch(e){}
+  },()=>{$('nst').textContent='Gagal membaca data room.'}));
+
+  $('nst').textContent='Terhubung ke room '+c+' sebagai '+CNAME+'.';
+}
+
+function takeOverDisconnectedSeat(peerId){
+  let slotChanged=false;
+  const n=+$('n').value,[r]=FORM[n];
+  Object.keys(ROOM_SLOTS).forEach(k=>{
+    const sl=ROOM_SLOTS[k];
+    if(sl&&sl.ownerId===peerId){
+      const pName=sl.ownerName||peerId;
+      const label=(+k<r?'Rodent '+(+k+1):'Feline '+(+k-r+1));
+      ROOM_SLOTS[k]={ownerId:'',ownerName:'',role:defaultRoleForSlot(+k,n),ready:false};
+      addRoomEvent(pName+' keluar — slot '+label+' kosong.');
+      slotChanged=true;
+    }
+  });
+  if(slotChanged&&window.HOSTING){roster();bcastLobby()}
+  if(!S||S.over)return;
+  let changed=false;
+  S.P.forEach(p=>{
+    if(p.seat===peerId&&!p.ai){
+      p.ai=true;
+      changed=true;
+      log('🤖 '+p.name+' terputus — otomatis diambil alih AI.');
+    }
+  });
+  if(changed){
+    const curAct=actor();
+    if(curAct&&curAct.ai)drive();
+    else ui();
+  }
+}
+
+function netPeers(hs){
+  chatPeers(hs);
+  const nextPeers={};
+  hs.forEach(p=>{
+    if(p.presence&&p.presence.name){
+      nextPeers[p.peer]={name:String(p.presence.name).slice(0,16),ready:!!p.presence.ready};
+    }
+  });
+  CONNECTED_PEERS_MAP=nextPeers;
+  const ids=hs.map(p=>p.peer);
+  const left=NLOBBY.filter(id=>!ids.includes(id));
+  hs.forEach(p=>{
+    if(!NLOBBY.includes(p.peer))NLOBBY.push(p.peer);
+    const cm=p.presence&&p.presence.cmd;
+    if(cm&&cm.n>(LASTN[p.peer]||0)){LASTN[p.peer]=cm.n;procCmd(p.peer,cm)}
+  });
+  NLOBBY=NLOBBY.filter(id=>ids.includes(id));
+  left.forEach(pid=>takeOverDisconnectedSeat(pid));
+  $('nst2').textContent='Peserta online: '+(hs.map(p=>String(p.presence.name).slice(0,16)).join(', ')||'(belum ada)');
+  renderRoomParticipantsUI();
+  updateStartButtonState();
+}
+
+function netSeats(P){
+  NG=NLOBBY.slice();NG_MAP={};
+  const n=P.length;
+  for(let i=0;i<n;i++){
+    const sl=ROOM_SLOTS[i]||ROOM_SLOTS[String(i)];
+    if(sl&&sl.ownerId){
+      if(sl.ownerId===PEER_ID){
+        P[i].seat='H';
+        P[i].ai=false;
+        NG_MAP[i]='H';
+      }else if(NG.includes(sl.ownerId)){
+        P[i].seat=sl.ownerId;
+        P[i].ai=false;
+        NG_MAP[i]=sl.ownerId;
+        NG=NG.filter(x=>x!==sl.ownerId);
+      }else{
+        P[i].ai=true;
+      }
+    }else if(!ONLINE){
+      const aiSel=[...document.querySelectorAll('.ai')][i]?.value||'1';
+      if(aiSel=='0'){P[i].seat='H';P[i].ai=false}
+      else P[i].ai=true;
+    }else{
+      P[i].ai=true;
+    }
+  }
+}
+
+function sendCmd(c){
+  c.n=++SEQ;
+  if(!FB_DB||!FB_API||!CODE)return;
+  const{ref,update}=FB_API;
+  const patch={name:CNAME,cmd:c};
+  if(c.t=='setReady')patch.ready=!!c.ready;
+  update(ref(FB_DB,'rvf/'+CODE+'/peers/'+PEER_ID),patch).catch(()=>{});
+}
+
+function procCmd(pid,c){
+  if(!window.HOSTING)return;
+  const pName=CONNECTED_PEERS_MAP[pid]?.name||pid.slice(0,6);
+  if(c.t=='leave'){takeOverDisconnectedSeat(pid);return}
+  if(c.t=='claimSlot'){applyClaimSlot(pid,pName,+c.slot);return}
+  if(c.t=='releaseSlot'){applyReleaseSlot(pid,+c.slot);return}
+  if(c.t=='setSlotRole'){applyRoleChange(pid,+c.slot,String(c.role||''));return}
+  if(c.t=='setReady'){applyReadyChange(pid,!!c.ready);return}
+  if(DFT&&!S){
+    if(c.t=='dblind'){blindSet(c.team,+c.i,c.x,pid);return}
+    if(c.t=='dlock'){blindLock(c.team);return}
+    if(c.t=='drev'){draftRevealNext();return}
+    if(c.t=='dpick'){draftDo(c.x,pid);return}
+  }
+  if(!S||S.over)return;
+  ACT=pid;
+  try{
+    if(c.t=='roll')$('roll').onclick();
+    else if(c.t=='click'&&Number.isInteger(c.x)&&Number.isInteger(c.y)&&c.x>=0&&c.y>=0&&c.x<N&&c.y<N){const r=cv.getBoundingClientRect();cv.onclick({clientX:r.left+(c.x+.5)*r.width/N,clientY:r.top+(c.y+.5)*r.height/N})}
+    else if(c.t=='btn'){ui();const b=[...$('abs').querySelectorAll('button')][c.i];if(b&&b.textContent==c.x)b.click()}
+  }finally{ACT=null}
+  ui();
+}
+$('abs').addEventListener('click',e=>{if(!window.MIRROR)return;const b=e.target.closest('button');if(!b)return;e.stopPropagation();e.preventDefault();if(S&&mine())sendCmd({t:'btn',i:[...$('abs').querySelectorAll('button')].indexOf(b),x:String(b.textContent).slice(0,60)})},true);
+
+function ab(p,f){let d=rnd(6);if(pairNear(p)&&!f(d)){const e=rnd(6);if(f(e))d=e}return d}
+function rr(t){const a=rnd(6);return pairNear(t)?Math.max(a,rnd(6)):a}
+function procPend(){const e=S.pend.shift();startCtl(e.by,e.t,e.n);Object.assign(S.ctl,e.o||{})}
+function alarmNext(){while(S.alq.length){const f=S.P[S.alq.shift()];if(f&&!f.pg&&f.stun==0&&!f.done){const d=rnd(6);log('🚨 '+f.name+' bereaksi: lempar '+d);startCtl(f,f,d);S.ctl.goal=S.alT;S.ctl.al=1;return}}if(S.phase=='move')after(S.P[S.cur]);else drive()}
+function trapCD(x,y){return!!(S.tcd&&S.tcd[x+','+y]>S.round)}
+
+let CSEQ=0,LASTC={};
+function chatAdd(u,t){const d=document.createElement('div');d.textContent=u+': '+t;$('chatlog').appendChild(d);$('chatlog').scrollTop=1e9}
+function chatSend(){
+  const i=$('chatin'),t=i.value.trim().slice(0,200);
+  if(!t||!FB_DB||!FB_API||!CODE)return;
+  i.value='';
+  const payload={n:++CSEQ,t,u:activeNick('Host')};
+  const{ref,update}=FB_API;
+  const path=window.HOSTING?'rvf/'+CODE+'/peers/host':'rvf/'+CODE+'/peers/'+PEER_ID;
+  update(ref(FB_DB,path),{name:activeNick('Host'),chat:payload}).catch(()=>{});
+  chatAdd('Saya',t);
+}
+function chatPeers(ps){ps.forEach(p=>{if(p.peer===PEER_ID)return;const c=p.presence&&p.presence.chat;if(c&&c.n>(LASTC[p.peer]||0)){LASTC[p.peer]=c.n;chatAdd(String(c.u||'?').slice(0,16),String(c.t).slice(0,200))}})}
+
+function baseC(k){const p=cp();if(S.phase!='base')return;if(k){p.inb=false;S.phase='roll';log(p.name+' keluar dari Markas.');drive()}else{log(p.name+' tetap di Markas.');endTurn()}}
+function xh(p){const X=!S.over&&!p.ai&&(S.phase=='roll'||S.phase=='move')?xfers(p):[];window.XF=X;const nm=i=>i=='cake'?'🍰':'🔑';
+ return (S.ask?'<b>'+(S.ask.f===p?S.ask.t:S.ask.f).name+', setuju '+nm(S.ask.i)+' '+S.ask.f.name+'→'+S.ask.t.name+'?</b> <button type="button" onclick="doX(S.ask)">Ya</button> <button type="button" onclick="S.ask=null;ui()">Tidak</button> ':'')
+ +(S.bpick?'<b>🍰 '+S.bpick.name+' pilih Buff Kue:</b> '+BN.map((t,i)=>!(BUFFS[S.bpick.role]||[]).includes(i+1)?'':'<button type="button" onclick="setBuff('+(i+1)+')">'+(i+1)+'. '+t+'</button>').join(' ')+' ':'')
+ +(S.phase=='soul'&&!p.ai?'<b>Roh '+p.name+':</b> <button type="button" onclick="soulChoice(0)">Kembali ke tubuh</button> <button type="button" onclick="soulChoice(1)">Tetap merasuki</button> ':'')
+ +(S.phase=='cpick'?'<b>Pilih target kendali:</b> '+S.cpick.list.map(t=>'<button type="button" onclick="pickCtl(S.cpick.by,S.P['+t.id+'])">'+t.name+'</button>').join(' ')+' ':'')+(S.phase=='grp'?'<b>Arahkan Feline ('+S.grp.n+' langkah):</b> '+[['⬆',0,-1],['⬇',0,1],['⬅',-1,0],['➡',1,0]].map(([l,a,b])=>'<button type="button" onclick="gdir('+a+','+b+')">'+l+'</button>').join(' ')+' ':'')
+ +(S.pick?'<b>Klik peta untuk memilih.</b> <button type="button" onclick="S.pick=null;ui()">Batal</button> ':'')+(S.phase=='end'&&!p.ai?'<button type="button" class="p" onclick="endTurn()">Akhiri giliran</button> ':'')+(S.phase=='base'&&!p.ai?'<b>Di Markas:</b> <button type="button" onclick="baseC(0)">Tetap (skip)</button> <button type="button" onclick="baseC(1)">Keluar</button> ':'')
+ +X.map((x,i)=>'<button type="button" onclick="reqX(XF['+i+'])">🔁 '+nm(x.i)+' '+x.f.name+'→'+x.t.name+'</button>').join(' ')+' '}
+function stall(k){const p=cp();if(S.phase!='stall')return;S.phase='move';
+ if(k<2){p.stall--;S.bonus=false;S.steps=k;log(p.name+(k?' jalan 1 langkah':' diam')+' (stalling sisa '+p.stall+')');if(!k)return endTurn()}
+ if(!legal(p).length){log(p.name+' buntu, sisa langkah hangus.');return endTurn()}
+ drive()}
+function win(){bsync();{const c0=S.P[S.cur];if(c0&&S.steps>0&&S.phase!='roll'&&(c0.pg||c0.stun>0)){S.steps=0;S.cut=true;S.bonus=false}}S.P.forEach(q=>{if(q.team=='R'&&q.pg&&!q.done&&!q.sw&&S.P.some(o=>o!==q&&o.team=='R'&&!o.pg&&!o.done&&!o.inb&&o.x==q.x&&o.y==q.y)){q.pg=false;log('💚 '+q.name+' bangun (sekotak dengan Rodent lain).')}});S.P.forEach(s=>{if(s.sb){const q=s.sb;if(!s.pg){s.sb=null;q.pg=true;q.ctl=null;q.ai=q.ai0;log('👻 Tubuh '+s.name+' dibangunkan; '+q.name+' kembali Pingsan.')}else if(q.pg){s.sb=null;q.ctl=null;q.ai=q.ai0;log('👻 '+q.name+' tertangkap saat dirasuki; roh '+s.name+' terputus.')}else if(q.x==s.x&&q.y==s.y){s.sb=null;q.pg=false;q.ctl=null;q.ai=q.ai0;log('👻 '+q.name+' dan '+q.name+' bangun ke tubuh masing-masing.')}}});if(S.portal){const c=S.portal.c,q=S.P.find(q=>q.team=='R'&&q.pg&&!q.done&&c.some(a=>a[0]==q.x&&a[1]==q.y));if(q){const i=c.findIndex(a=>a[0]==q.x&&a[1]==q.y);q.x=c[1-i][0];q.y=c[1-i][1];S.portal.by.cd=Math.max(S.portal.by.cd,5);S.portal=null;log('🌀 Portal memindahkan '+q.name+' (Pingsan).')}}const R=S.P.filter(p=>p.team=='R');
+ if(S.delivered>=S.need&&R.every(r=>r.inb)){S.over='Rodent'}
+ else if(R.length&&R.every(r=>r.pg)){S.over='Feline'}
+ if(S.over&&!S.wl){S.wl=1;log('🏆 '+S.over+' menang dalam '+S.round+' ronde!')}}
+function doRoll(){const p=cp();let d=(p.pre&&p.role!='Rider')?p.pre:rnd(p.role=='Rider'?12:6);p.pre=0;if((p.role=='Runner'||p.role=='Sheriff'&&S.P.some(q=>q.team=='R'&&q.pg))&&d<4){const e=rnd(6);log('👟 '+p.name+' reroll: '+d+' → '+e+', pakai yang terbesar');d=Math.max(d,e)}S.roll=d;S.steps=d;S.last=null;S.phase='move';
+ if((p.team=='R'&&p.role!='Rider'||p.role=='Runner'||p.role=='Kitten')&&d==6&&!S.bonusUsed){S.bonus=true;S.bonusUsed=true}
+ log(p.name+' melempar '+d+(S.bonus&&d==6?' (dapat lempar lagi)':''));
+ const fs=S.first;S.first=false;if(fs&&p.team=='R'&&ch(p.x,p.y)=='T'&&p.stall>0&&!p.ai){S.phase='stall';return drive()}
+ if(fs&&p.team=='R'&&ch(p.x,p.y)=='T'&&p.stall>0&&p.ai){const k=stallAI(p,d);if(k<2){p.stall--;S.bonus=false;S.steps=k;log(p.name+(k?' jalan 1 langkah':' bertahan di terowongan (Feline dekat)')+' (stalling sisa '+p.stall+')');if(!k)return endTurn()}}
+ if(!legal(p).length){log(p.name+' buntu, sisa langkah hangus.');return endTurn()}
+ drive()}
+ function step(p,x,y){
+  sfx('step');
+  const prev={x:p.x,y:p.y};
+  p.x=x;p.y=y;S.last=prev;S.steps--;
+  (p.cargo||[]).forEach(c=>{c.x=x;c.y=y});
+  if(p.team=='R'&&TR.some(t=>t[0]==x&&t[1]==y)&&S.P.some(q=>q.role=='Sentinel'&&!q.pg&&!q.stun&&!q.cd2)){
+    const sn=S.P.find(q=>q.role=='Sentinel'&&!q.pg&&!q.stun&&!q.cd2);
+    sn.cd2=4;log('🚨 Alarm Sentinel berbunyi! Semua Feline bergerak.');S.alarmPend=p;
+  }
+  const d=doorAt(x,y);
+  if(d){S.lastDoor={x:d.x,y:d.y};if(!d.o&&p.key){d.o=true;p.key=false;log('🚪 '+p.name+' membuka pintu.')}}
+  if(p.team=='R'){
+    if(p.role=='Rider'){
+      p.cargo=p.cargo||[];
+      const cap=1+(p.buff==2);
+      if(p.cargo.length<cap){
+        const pax=S.P.find(o=>o!==p&&o.team=='R'&&!o.inb&&!o.done&&!o.pg&&o.x==x&&o.y==y&&!p.cargo.includes(o));
+        if(pax){p.cargo.push(pax);log('🚗 '+p.name+' menaikkan '+pax.name+' saat melintas.')}
+      }
+    }
+    S.keys.forEach(k=>{if(!k.t&&k.x==x&&k.y==y&&!p.key){k.t=true;k.o=p;p.key=true;log('🔑 '+p.name+' mengambil Kunci.')}});
+    S.cakes.forEach(k=>{if(!k.t&&k.x==x&&k.y==y&&!p.cake){k.t=true;k.o=p;p.cake=true;if(!p.buff&&MODE!='fast')offerBuff(p);log('🍰 '+p.name+' mengambil Kue.')}});
+    S.P.forEach(o=>{if(o!==p&&o.team=='R'&&o.pg&&!o.done&&o.x==x&&o.y==y){o.pg=false;log('💚 '+p.name+' menyelamatkan '+o.name)}});
+    if(ch(x,y)=='R'&&(p.cake||cakeOpen())){
+      p.inb=true;S.steps=0;S.cut=true;
+      if(p.cake){p.cake=false;p.bp=true;S.delivered++;log('🏠 '+p.name+' menyetor Kue! ('+S.delivered+'/'+S.need+')')}
+      else log('🏠 '+p.name+' masuk Markas.');
+    }else if(S.off.includes(x+','+y)&&TR.some(t=>t[0]==x&&t[1]==y)){
+      S.off=S.off.filter(k=>k!=x+','+y);log('🔧 jebakan nonaktif dilewati, aktif lagi.');
+    }else if(!trapCD(x,y)&&p.buff!=7&&!S.hk.some(h=>h.k==x+','+y&&S.round<h.r)&&TR.some(t=>t[0]==x&&t[1]==y)){
+      (S.tcd=S.tcd||{})[x+','+y]=S.round+2;
+      let r=rnd(6);if(p.role=='Thief'||pairNear(p))r=Math.max(r,rnd(6));if(p.role=='Survivor'&&(r==2||r==3))r=4;
+      if(r==1){p.stun=1;p.imm=2;S.steps=0;S.cut=true;(p.cargo||[]).forEach(c=>{c.stun=Math.max(c.stun,1);c.imm=2});log('🪤 '+p.name+' kena jebakan: dadu 1, Stun!')}
+      else if(r<=3){p.imm=2;p.x=prev.x;p.y=prev.y;S.steps=0;S.cut=true;(p.cargo||[]).forEach(c=>{c.x=p.x;c.y=p.y;c.imm=2});log('🪤 '+p.name+' kena jebakan: dadu '+r+', mundur 1 & akhiri giliran.')}
+      else{p.imm=2;(p.cargo||[]).forEach(c=>{c.imm=2});log('🪤 '+p.name+' kena jebakan: dadu '+r+', aman.')}
+    }
+  }else{
+    if((S.hk.some(h=>h.k==x+','+y&&S.round<h.r)||p.role=='Kitten'&&TR.some(t=>t[0]==x&&t[1]==y)&&!S.off.includes(x+','+y))&&!trapCD(x,y)){
+      const r=rnd(6);log('🪤 '+p.name+' kena jebakan retasan: dadu '+r);
+      S.hk=S.hk.filter(h=>h.k!=x+','+y);(S.tcd=S.tcd||{})[x+','+y]=S.round+2;
+      if(r==1){p.stun=1;p.imm=2;S.steps=0;S.cut=true}
+      else if(r<=3){p.imm=2;p.x=prev.x;p.y=prev.y;S.steps=0;S.cut=true}
+      else p.imm=2;
+    }
+    capture(p);
+    if(p.role=='Warper'){
+      const t=S.P.find(q=>q.team=='R'&&q.pg&&!q.done&&q.x==p.x&&q.y==p.y);
+      if(t){
+        if(p.ai){
+          const D=dmap(p,10,false);let b=null,bd=0;
+          for(let yy=0;yy<N;yy++)for(let xx=0;xx<N;xx++)if(D[yy][xx]>bd&&D[yy][xx]<=10&&emptyCell(xx,yy)){bd=D[yy][xx];b=[xx,yy]}
+          if(b){t.x=b[0];t.y=b[1];log('🌌 '+p.name+' memindahkan '+t.name)}
+        }else{S.wp=t;S.pick='wp'}
+      }
+    }
+    if(p.ai&&p.role=='Glutony'&&!p.gs){
+      const t=S.P.find(q=>q.team=='R'&&q.pg&&!q.done&&q.x==p.x&&q.y==p.y);
+      if(t)swallow(p,t);
+    }
+  }
+  win();
+  after(p);
+}
+function after(p){
+  if(S.alarmPend&&!S.ctl){
+    const r=S.alarmPend;S.alarmPend=null;
+    S.alq=S.P.filter(f=>f.team=='F'&&!f.pg&&f.stun==0&&!f.done).map(f=>f.id);
+    S.alT=r;if(S.alq.length){alarmNext();return}
+  }
+  if(S.pend&&S.pend.length&&!S.ctl){procPend();return}
+  if(S.ctl){
+    draw();if(S.over)return ui();
+    if(S.ctl.goal&&p.x==S.ctl.goal.x&&p.y==S.ctl.goal.y)return endCtl();
+    if(S.ctl.t!==S.ctl.by&&p.x==S.ctl.by.x&&p.y==S.ctl.by.y){capture(S.ctl.by);return endCtl()}
+    if(S.steps>0&&legal(p).length)return drive();
+    return endCtl();
+  }
+  draw();if(S.over)return ui();
+  if(p.inb||p.pg||p.stun>0){S.steps=0;return endTurn()}
+  if(S.steps>0){
+    if(!legal(p).length){log(p.name+' buntu, sisa langkah hangus.');return endTurn()}
+    return drive();
+  }
+  if(S.bonus&&!S.cut){S.bonus=false;S.phase='roll';S.last=null;return drive()}
+  S.phase='end';
+  if(p.ai)return endTurn();
+  if(acts(p).some(a=>a.w=='e'||a.tp))return drive();
+  endTurn();
+}
+function bfs(src,p){
+  const D=Array.from({length:N},()=>Array(N).fill(1e9)),q=[];
+  (src||[]).forEach(pt=>{
+    if(!Array.isArray(pt)||pt.length<2)return;
+    const x=+pt[0],y=+pt[1];
+    if(!Number.isInteger(x)||!Number.isInteger(y)||x<0||x>=N||y<0||y>=N)return;
+    D[y][x]=0;
+    q.push([x,y]);
+  });
+  for(let i=0;i<q.length;i++){
+    const[x,y]=q[i];
+    for(const[a,b]of DIRS){
+      const nx=x+a,ny=y+b;
+      if(nx<0||nx>=N||ny<0||ny>=N)continue;
+      if(D[ny][nx]>D[y][x]+1&&passable(p,nx,ny)){
+        D[ny][nx]=D[y][x]+1;
+        q.push([nx,ny]);
+      }
+    }
+  }
+  return D;
+}
+  function aiMove(p){
+  const L=legal(p);if(!L.length)return null;
+  const FDm=threatDist();
+  const availCakes=S.cakes.filter(c=>!c.t).map(c=>[c.x,c.y]);
+  const nearCake=p.team=='R'&&!p.cake&&availCakes.some(([cx,cy])=>Math.abs(cx-p.x)+Math.abs(cy-p.y)<=4);
+  const availKeys=S.keys.filter(k=>!k.t).map(k=>[k.x,k.y]);
+  const nearKey=p.team=='R'&&!p.cake&&availKeys.some(([kx,ky])=>Math.abs(kx-p.x)+Math.abs(ky-p.y)<=2);
+  const jitter=(nearCake||nearKey)?0.02:0.2;
+
+  for(const t of targets(p)){
+    if(!t.length)continue;
+    let D=(p.team=='R'?wmap:bfs)(t,p);
+    if(D[p.y][p.x]>=1e8&&p.team=='R')D=bfs(t,p);
+    if(D[p.y][p.x]>=1e8)continue;
+    const sc=L.map(m=>{
+      const fSafe=FDm[m.y][m.x]>=5;
+      const danger=p.team=='R'?(FDm[m.y][m.x]<=2?(p.cake?90:(nearCake?8:(nearKey?12:40))):(!fSafe&&FDm[m.y][m.x]<=5?(6-FDm[m.y][m.x])*(p.cake?4:1.5):0)):0;
+      const knightPen=p.team=='R'&&knightActiveAllyNear(p,m.x,m.y)?12:0;
+      const tunnelCampBonus=p.team=='R'&&p.role=='Hacker'&&ch(m.x,m.y)=='T'&&hasMaidOrKittenFeline()?-6:0;
+      const progress=D[p.y][p.x]-D[m.y][m.x];
+      const backPenalty=(S.last&&m.x==S.last.x&&m.y==S.last.y)?(progress>0?0.5:(p.cake?8:4.5)):0;
+      return[D[m.y][m.x]+(S.roll>=5?.35:.7)*danger+knightPen+tunnelCampBonus+backPenalty+Math.random()*jitter,m];
+    }).sort((a,b)=>a[0]-b[0]);
+    if(sc[0][0]<1e8)return sc[0][1];
+  }
+
+  if(p.team=='R'){
+    const DB=bfs([RB],p);
+    const nonBack=L.filter(m=>!(S.last&&m.x==S.last.x&&m.y==S.last.y));
+    const pool=nonBack.length?nonBack:L;
+    const bestB=pool.slice().sort((a,b)=>DB[a.y][a.x]-DB[b.y][b.x])[0];
+    if(bestB&&DB[bestB.y][bestB.x]<1e8)return bestB;
+  }
+  return L[0];
+}
+function drive(){
+  if(window.MIRROR){ui();draw();return}
+  if(S&&S.pend&&S.pend.length&&!S.ctl&&!S.over){procPend();return}
+  clearTimeout(timer);ui();draw();
+  if(!S||S.over)return;
+  const p=actor();
+  if(!p||!p.ai)return;
+
+  timer=setTimeout(()=>{
+    if(!S||S.over)return;
+    const curAct=actor();
+    if(!curAct||!curAct.ai)return;
+    const curActs=acts(curAct);
+    curActs.forEach(ac=>{delete ac._tried});
+
+    if(S.phase=='roll'){
+      const a=curAct.team=='R'?bestRodentAct(curAct,curActs):curActs[0];
+      if(a&&!/Teleport|Portal/.test(a.label||'')){
+        runAb(a);
+        if(S.over||!S||actor()!==curAct||S.phase!='roll')return;
+      }
+      doRoll();
+    }else if(S.phase=='ctl'){
+      const c=S.ctl,t=c.t,g=c.goal||c.by,fr=c.flee||g,D=bfs([[fr.x,fr.y]],t),sg=c.flee?-1:1,L=legal(t).sort((a,b)=>sg*(D[a.y][a.x]-D[b.y][b.x]));
+      L[0]?step(t,L[0].x,L[0].y):endCtl();
+    }else if(S.phase=='end'){
+      const a=curAct.team=='R'?bestRodentAct(curAct,curActs):curActs[0];
+      const prevPhase=S.phase,prevCur=S.cur;
+      if(a){
+        runAb(a);
+        if(S.over||!S)return;
+        if(S.phase===prevPhase&&S.cur===prevCur)endTurn();
+        return;
+      }
+      endTurn();
+    }else if(S.phase=='move'){
+      const tpAct=curActs.find(act=>act.tp);
+      if(tpAct){
+        const prevPhase=S.phase,prevCur=S.cur,prevSteps=S.steps,prevX=curAct.x,prevY=curAct.y;
+        runAb(tpAct);
+        if(S.over||!S)return;
+        if(S.phase===prevPhase&&S.cur===prevCur&&S.steps===prevSteps&&curAct.x===prevX&&curAct.y===prevY){
+          const m=aiMove(curAct);
+          m?step(curAct,m.x,m.y):endTurn();
+        }
+        return;
+      }
+      const m=aiMove(curAct);
+      if(m){
+        step(curAct,m.x,m.y);
+        return;
+      }
+      const mActs=curActs.filter(act=>/Vacuum|Lasso|Telan|Pindahkan|Duel|Bangkitkan|Tembak/.test(act.label));
+      const abAct=curAct.team=='R'?bestRodentAct(curAct,mActs):mActs[0];
+      if(abAct){
+        runAb(abAct);
+        return;
+      }
+      endTurn();
+    }else{
+      endTurn();
+    }
+  },S.phase=='roll'?350:180);
+}
+function ui(){if(!S)return;if(window.HOSTING)bcast();const p=cp();
+ $('turn').innerHTML=S.over?'<b>🏆 '+S.over+' menang dalam '+S.round+' ronde! · Kue tersetor '+S.delivered+'/'+S.need+'</b>':'Ronde '+S.round+' · Giliran <span class="tag" style="background:'+p.col+'">'+p.name+'</span> '+(p.ai?'(AI)':'(Manusia)');
+ $('roll').disabled=!!S.over||p.ai||!mine()||S.phase!='roll';$('dice').textContent=S.roll||'–';
+ $('steps').textContent=S.phase=='move'?'sisa '+S.steps+' langkah':S.phase=='ctl'?'🎮 '+S.ctl.by.name+' mengendalikan '+S.ctl.t.name+': sisa '+S.steps+' langkah':'';
+ const A=!S.over&&!p.ai&&mine()&&['roll','move','end','base'].includes(S.phase)?acts(p):[];window.AB=A;$('st').innerHTML=statusH();{const v=S.P[S.view]||p;$('rc').hidden=false;$('rc').innerHTML='<b>🃏 '+v.name+' · '+(v.role||'—')+'</b><br>'+descH(INFO[v.role]||'Tanpa kemampuan peran.',0)+(BLS[v.role]?'<br><span style="color:'+(v.buff?'#1a9850':'#888')+'"><b>[Blessing'+(v.buff?' AKTIF':'')+']</b> '+BLS[v.role]+'</span>':'')+(TM[v.role]?'<br><i>⏱ '+TM[v.role]+'</i>':'')+(v.role=='Engineer'&&S.off.length?'<br>🔧 Jebakan nonaktif: kolom/baris '+S.off.join(' | '):'')+(v.buff?'<br>🍰 Blessing: <b style="color:#1a9850">'+(v.bp?'aktif (permanen)':'aktif (selama membawa Kue)')+'</b>':'')+(S.bans?'<br>🚫 <b>Ban:</b> Rodent: '+(S.bans.R.join(', ')||'-')+' · Feline: '+(S.bans.F.join(', ')||'-'):'')+'<br><small>CD: '+v.cd+(v.team=='R'?' · Stalling: '+v.stall:'')+'</small>'}
+ $('abs').innerHTML=!mine()?'<small>Menunggu giliran pemain lain…</small>':xh(p)+(S.phase=='stall'&&!p.ai?'<b>Stalling:</b> <button type="button" onclick="stall(0)">Diam</button> <button type="button" onclick="stall(1)">1 langkah</button> <button type="button" onclick="stall(2)">Jalan '+S.roll+'</button> ('+p.stall+' sisa)':'')+A.map((a,i)=>'<button type="button" onclick="runAb(AB['+i+'])">'+a.label+'</button>').join(' ');
+ $('items').innerHTML=S.P.map(q=>'<span class="tag" style="background:'+q.col+';margin:2px;cursor:pointer" onclick="S.view='+q.id+';ui()">'+q.name+(q.role&&q.role!='—'?'·'+q.role:'')+(q.pg?' 💤':'')+(q.stun?' ⚡':'')+(q.cake?' 🍰':'')+(q.key?' 🔑':'')+(q.inb?' 🏠':'')+'</span>').join('')}
+cv.onclick=e=>{if(window.MIRROR){if(S&&mine()){const[x,y]=cell(e);sendCmd({t:'click',x,y})}return}if(!S||S.over)return;const p=actor();if(p.ai||!mine())return;if(S.pick){pickClick(e);return}if(S.phase!='move'&&S.phase!='ctl')return;
+ const r=cv.getBoundingClientRect(),x=Math.floor((e.clientX-r.left)/r.width*N),y=Math.floor((e.clientY-r.top)/r.height*N);
+ {const q=S.ctl?S.ctl.t:p;if(legal(q).some(m=>m.x==x&&m.y==y))step(q,x,y)}};
+function draw(){ctx.clearRect(0,0,700,700);const col={'#':'#deb887','.':'#f5f5dc','T':'#c46b42','R':'#ff4b4b','F':'#93b3d3'};
+ for(let y=0;y<N;y++)for(let x=0;x<N;x++){const c=G[y][x];ctx.fillStyle=col[c];ctx.fillRect(x*CS,y*CS,CS,CS);
+  if(c!='#'){ctx.strokeStyle='rgba(0,0,0,.12)';ctx.strokeRect(x*CS+.5,y*CS+.5,CS-1,CS-1)}}
+ ctx.font='19px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+ const ic=(a,e,al)=>a.forEach(([x,y])=>{ctx.globalAlpha=al;ctx.fillText(e,x*CS+CS/2,y*CS+CS/2+1);ctx.globalAlpha=1});
+ drawTraps();ic([],'🪤',1);
+ if(S){S.cakes.filter(c=>!c.t).forEach(c=>ic([[c.x,c.y]],'🍰',1));S.keys.filter(k=>!k.t).forEach(k=>ic([[k.x,k.y]],'🔑',1));
+  S.doors.forEach(d=>ic([[d.x,d.y]],'🚪',d.o?.3:1))}
+ else{ic(CK,'🍰',1);ic(KY,'🔑',1);ic(DR,'🚪',1)}
+ if(!S)return;
+ if(!S.over&&!actor().ai&&(S.phase=='move'||S.phase=='ctl')){ctx.strokeStyle='#ffd400';ctx.lineWidth=3;legal(S.ctl?S.ctl.t:cp()).forEach(m=>ctx.strokeRect(m.x*CS+2,m.y*CS+2,CS-4,CS-4));ctx.lineWidth=1}
+ const cnt={};S.P.forEach(p=>{if(p.done)return;const k=p.x+','+p.y,i=cnt[k]=(cnt[k]||0)+1,o=(i-1)%4,ox=o%2?6:-6,oy=o>1?6:-6;
+  p.dx=(p.dx??p.x)+(p.x-(p.dx??p.x))*.3;p.dy=(p.dy??p.y)+(p.y-(p.dy??p.y))*.3;const bob=p===cp()?Math.sin(Date.now()/150)*2:0;const cx=p.dx*CS+CS/2+(i>1?ox:0),cy=p.dy*CS+CS/2+(i>1?oy:0)+bob;
+  ctx.globalAlpha=p.pg?.45:1;ctx.fillStyle=p.col;ctx.beginPath();ctx.arc(cx,cy,10,0,7);ctx.fill();
+  const tg=(window.AB||[]).some(a=>a.label.includes(p.name));ctx.lineWidth=tg?4:(p===cp()?3:1);ctx.strokeStyle=tg?'#ffd400':(p===cp()?'#000':'#fff');ctx.stroke();ctx.lineWidth=1;
+  ctx.fillStyle='#fff';ctx.font='13px sans-serif';ctx.fillText(p.team=='R'?'🐭':'🐱',cx,cy-1);ctx.font='bold 8px sans-serif';ctx.fillText(p.name,cx,cy+8);ctx.globalAlpha=1;
+  if(p.pg||p.stun>0){ctx.font='13px sans-serif';ctx.fillText(p.pg?'💤':'⚡',cx-9,cy-10)}
+  if(p.cake){ctx.font='11px sans-serif';ctx.fillText('🍰',cx+9,cy-9)}ctx.font='19px sans-serif'})}
+draw();
+</script>
+</body></html>
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Rodent vs Feline – Prototype (2.7)</title>
+<style>
+:root{box-sizing:border-box;--bg:#faf7f0;--fg:#2a2118;--card:#fff;--bd:#d9cfbf;--ac:#c0392b;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1c1814;--fg:#eee6d8;--card:#2a241d;--bd:#4a4034;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#1c1814;--fg:#eee6d8;--card:#2a241d;--bd:#4a4034;color-scheme:dark}
+html,body{margin:0}body{background:var(--bg);color:var(--fg);font:15px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;padding:12px}
+h1{font-size:20px;margin:0 0 8px}
+#wrap{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start}
+#cv{width:100%;max-width:700px;height:auto;border:1px solid var(--bd);border-radius:6px;background:#deb887}
+#side{flex:1;min-width:260px;max-width:420px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:10px;margin-bottom:10px}
+button,select,input{font:inherit;padding:6px 12px;border-radius:6px;border:1px solid var(--bd);background:var(--card);color:var(--fg)}
+button.p{background:var(--ac);color:#fff;border-color:var(--ac)}button:disabled{opacity:.4}
+.row{display:flex;gap:8px;align-items:center;margin:4px 0}.row b{width:95px}
+#log{font-size:13px;max-height:200px;overflow:auto}#log div{padding:1px 0;border-bottom:1px dashed var(--bd)}
+#dice{font-size:34px;font-weight:700}
+.tag{display:inline-block;padding:1px 7px;border-radius:10px;color:#fff;font-size:12px}
+.room-item{border:1px solid var(--bd);border-radius:6px;padding:8px;margin:6px 0;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.slot-box{border:1px solid var(--bd);border-radius:6px;padding:7px;margin:5px 0;font-size:13px}
+.badge{display:inline-block;padding:1px 6px;border-radius:8px;font-size:11px;font-weight:600}
+.b-ok{background:#1a9850;color:#fff}.b-wait{background:#e67e22;color:#fff}.b-lock{background:#64748b;color:#fff}.b-live{background:#2563eb;color:#fff}
+.ev-feed{font-size:12px;max-height:95px;overflow:auto;background:rgba(128,128,128,.08);border-radius:6px;padding:6px;margin-top:6px}
+.ev-feed div{padding:2px 0;border-bottom:1px dashed var(--bd)}
+</style></head><body>
+<h1>🐭 Rodent vs Feline <small style="font-weight:400">– prototype Fast Mode (tanpa kemampuan peran)</small></h1>
+<div id="wrap">
+<canvas id="cv" width="700" height="700"></canvas>
+<div id="side">
+ <div class="card" id="menu">
+  <div style="font-size:34px;text-align:center">🐭 ⚔️ 🐱</div>
+  <h2 style="text-align:center;margin:4px">Rodent vs Feline</h2>
+  <p style="text-align:center;font-size:13px;margin:4px">Pilih mode permainan</p>
+  <div class="row"><b>Nickname</b><input id="nickMenu" maxlength="16" placeholder="Nama panggilan kamu…" style="flex:1" oninput="syncNick(this.value)"></div>
+  <div class="row"><button type="button" class="p" style="flex:1" onclick="pickMode('normal')">⚔️ Normal Mode (default)</button></div>
+  <div class="row"><button type="button" style="flex:1" onclick="pickMode('fast')">🐭 Fast Mode (tanpa kemampuan)</button></div>
+  <div class="row"><button type="button" style="flex:1" onclick="pickMode('draft')">🎯 Draft Pick (pilih + ban)</button></div>
+  <div class="row"><button type="button" style="flex:1" onclick="showNet()">🌐 Online (host / gabung)</button></div>
+  <div class="row"><label><input type="checkbox" id="snd" checked> Suara</label></div>
+ </div>
+
+ <div class="card" id="setup" hidden>
+  <div class="row"><b>Mode</b><select id="modeSel" onchange="setSessionMode(this.value)"><option value="normal">⚔️ Normal Mode</option><option value="fast">🐭 Fast Mode</option><option value="draft">🎯 Draft Pick</option></select></div>
+  <div class="row"><b>Peta</b><select id="map" onchange="setMap(+this.value);pushLobbyConfig()"><option value="0">Rumah &amp; Halaman</option><option value="1">Taman Melingkar</option></select></div>
+  <div class="row"><b>Jumlah pemain</b><select id="n" onchange="roster();pushLobbyConfig()"></select></div>
+  <div id="onlineRoomMeta" style="font-size:12px;margin:4px 0" hidden></div>
+  <div id="roster"></div>
+  <div id="roomParticipantsBox" style="font-size:13px;margin-top:6px" hidden></div>
+  <div id="roomEventsBox" class="ev-feed" hidden></div>
+  <details><summary>Lihat kartu peran</summary><div id="cards" style="font-size:13px;max-height:260px;overflow:auto"></div></details>
+  <div class="row"><button type="button" class="p" id="start">Mulai</button><button type="button" onclick="fullResetToMenu()">Kembali</button></div>
+  <small id="setupHint">Pilih slot <b>Online</b> untuk pemain yang bergabung lewat room Firebase. Di mode Normal/Fast, pemain online bisa memilih peran sendiri sebelum dimulai.</small>
+ </div>
+
+ <div class="card" id="net" hidden>
+  <b>🌐 Main Online (Firebase)</b>
+  <div style="font-size:13px;margin:4px 0">Atur nickname dulu. Tentukan mode &amp; jumlah pemain untuk membuat room baru, atau pilih room aktif di bawah / masukkan kode room.</div>
+  <div class="row"><b>Nickname</b><input id="nnick" maxlength="16" placeholder="Nama panggilan kamu…" style="flex:1" oninput="syncNick(this.value)"></div>
+  <div class="row"><b>Mode room</b><select id="netModeSel"><option value="normal">⚔️ Normal Mode</option><option value="fast">🐭 Fast Mode</option><option value="draft">🎯 Draft Pick</option></select></div>
+  <div class="row"><b>Jumlah pemain</b><select id="netCountSel"></select></div>
+  <div class="row"><button type="button" class="p" onclick="netHost()">Buat room (jadi host)</button></div>
+  <div class="row"><input id="ncode" placeholder="kode room" size="8"><button type="button" onclick="netJoin()">Gabung kode</button><button type="button" onclick="refreshActiveRooms()">Refresh list</button></div>
+  <div style="margin-top:8px"><b>📋 Daftar Room Aktif</b><div id="roomList" style="font-size:13px;max-height:175px;overflow:auto;margin-top:4px"><small>Memuat daftar room…</small></div></div>
+  <div id="nst" style="font-size:13px;margin-top:6px"></div>
+  <div id="nst2" style="font-size:13px"></div>
+  <div id="peerRoleBox" style="font-size:13px;margin-top:6px"></div>
+  <div class="row"><button type="button" onclick="fullResetToMenu()">Kembali</button></div>
+ </div>
+
+ <div class="card" id="draft" hidden></div>
+ <div class="card" id="game" hidden>
+  <div id="turn"></div>
+  <div class="row"><button type="button" class="p" id="roll">🎲 Lempar dadu</button><span id="dice">–</span><span id="steps"></span></div>
+  <div id="items"></div>
+  <div id="st" style="font-size:13px;margin:4px 0"></div>
+  <div id="abs" class="row" style="flex-wrap:wrap"></div>
+  <div class="row"><button type="button" id="reset">Ulang</button><button type="button" onclick="fullResetToMenu()">Menu</button></div>
+ </div>
+ <div class="card" id="rc" style="font-size:13px" hidden></div>
+ <div class="card" id="chatc" hidden><b>💬 Chat (semua pemain)</b><div id="chatlog" style="max-height:120px;overflow:auto;font-size:13px;margin:4px 0"></div><div class="row"><input id="chatin" maxlength="200" style="flex:1" placeholder="ketik pesan…" onkeydown="if(event.key=='Enter')chatSend()"><button type="button" onclick="chatSend()">Kirim</button></div></div>
+ <div class="card"><b>Log</b><div id="log"></div></div>
+ <div class="card" style="font-size:13px">Klik kotak kuning di sebelah bidakmu untuk melangkah. Terowongan abu-abu ✖ = ditutup (Maid), biru = dikunci (Hacker); cincin emas pada bidak = target kemampuan; area berwarna di peta = jangkauan kemampuanmu. 🪤 jebakan · 🍰 kue · 🔑 kunci · 🚪 pintu · cokelat = terowongan (khusus Rodent) · merah = Markas Rodent · biru = Markas Feline.</div>
+</div></div>
+<script>
+var ONLINE=0,DRF=0,CNAME='Host';
+let G=["#########################","##.....................##","##.######T###.###T####.##","##.######T###.###T####.##","##.TTTT#...............##","##.###T#.############.###","##.......#..............#","##.#.#T#.#.##.###T###.#.#","#..#.#T#.#.##.###T###.#.#","##.#.#T#.#.##.###T###.T.#","##.#.#T#.#.F#.........#.#","##.#.....#.##.#T#.###.#.#","##.##.##.#.##.#T#.TTT...#","##.##.##.#.##.#T#.###.#.#","##.##.##.#............#.#","##....##.##.##.#.#.#.##.#","##T#.###.##.#..#.#.#....#","##T#........#.#.....#.#T#","##T#.#T####.#.#.#R#.#.#T#","##TT.TTT###.#.........TT#","####.##T###.#############","##TT........TT.....######","##T#T###T##.##.#T#.######","##TTT###TTT........######","#########################"];
+let TR=[[2,1],[8,4],[10,6],[8,11],[4,15],[16,15],[18,14],[19,4],[11,21],[23,16]],CK=[[1,8],[17,21]],KY=[[23,6],[17,23]],DR=[[21,5],[11,15]];
+const N=25,CS=28,FORM={3:[2,1],4:[3,1],5:[3,2],6:[4,2],7:[4,3],8:[5,3]};
+const RC=['#e63946','#f77f00','#d4a017','#b5179e','#e76f51'],FC=['#1d4ed8','#0891b2','#4338ca'];
+const $=i=>document.getElementById(i),cv=$('cv'),ctx=cv.getContext('2d');
+const rnd=n=>1+Math.floor(Math.random()*n),ch=(x,y)=>x<0||y<0||x>=N||y>=N?'#':G[y][x];
+const find=c=>{for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(G[y][x]==c)return[x,y]};
+let RB=find('R'),FB=find('F');const DIRS=[[1,0],[-1,0],[0,1],[0,-1]];
+const atBase=p=>p.team=='R'&&p.x==RB[0]&&p.y==RB[1];
+const MAPS=[{G,TR,CK,KY,DR},{G:["#########################","#.......................#","#.####.#####.#####.####.#","#.####.#####.TTTTT.####.#","#.####.#####.#####.####.#","#.####.#####.#####.####.#","#.......................#","#.#T##.#####.#####.####.#","#.#T##.#####.#####.####.#","#.#T##.#####.#####.####.#","#.#T##.#####.#####.####.#","#.#T##.#####.#####.####.#","............F............","#.####.#####.#####.##T#.#","#.####.#####.#####.##T#.#","#.####.#####.#####.##T#.#","#.####.#####.#####.##T#.#","#.####.#####.#####.##T#.#","#.......................#","#.####.#####.#####.####.#","#.####.#####.#####.####.#","#.####.TTTTT.#####.####.#","#.####.#####.#####.###R.#","#.......................#","#########################"],TR:[[6,3],[18,3],[12,5],[12,19],[3,18],[21,6],[9,12],[15,12],[6,21]],CK:[[0,12],[24,12]],KY:[[3,9],[12,20]],DR:[[1,12],[23,12]]}];
+function setMap(i){const m=MAPS[i];G=m.G;TR=m.TR;CK=m.CK;KY=m.KY;DR=m.DR;RB=find('R');FB=find('F')}
+let S=null,timer=null;
+let MODE='normal',AC=null;requestAnimationFrame(function L(){draw();requestAnimationFrame(L)});
+function sfx(k){try{if(!$('snd')?.checked)return;AC=AC||new(window.AudioContext||window.webkitAudioContext)();const T={roll:[[300,.05],[420,.05],[560,.07]],step:[[330,.03]],trap:[[180,.12],[120,.15]],catch:[[500,.08],[300,.1],[150,.2]],item:[[660,.07],[880,.1]],win:[[523,.12],[659,.12],[784,.12],[1046,.25]],click:[[600,.04]],rescue:[[440,.08],[660,.12]]}[k]||[];let t=AC.currentTime;T.forEach(([f,d])=>{const o=AC.createOscillator(),g=AC.createGain();o.type=k=='trap'||k=='catch'?'sawtooth':'triangle';o.frequency.value=f;g.gain.setValueAtTime(.08,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g);g.connect(AC.destination);o.start(t);o.stop(t+d);t+=d})}catch(e){}}
+
+function syncPanelsVisibility(){
+  if($('net'))$('net').hidden=true;
+  if(S){
+    if($('menu'))$('menu').hidden=true;
+    if($('setup'))$('setup').hidden=true;
+    if($('draft'))$('draft').hidden=true;
+    if($('game'))$('game').hidden=false;
+  }else if(DFT){
+    if($('menu'))$('menu').hidden=true;
+    if($('setup'))$('setup').hidden=true;
+    if($('game'))$('game').hidden=true;
+    if($('draft'))$('draft').hidden=false;
+  }else if(ONLINE){
+    if($('menu'))$('menu').hidden=true;
+    if($('game'))$('game').hidden=true;
+    if($('draft'))$('draft').hidden=true;
+    if($('setup'))$('setup').hidden=false;
+  }
+}
+
+let SAVED_NICK='';
+function syncNick(v){
+  SAVED_NICK=String(v||'').trim().slice(0,16);
+  if($('nickMenu')&&$('nickMenu').value!==SAVED_NICK)$('nickMenu').value=SAVED_NICK;
+  if($('nnick')&&$('nnick').value!==SAVED_NICK)$('nnick').value=SAVED_NICK;
+  if(SAVED_NICK)CNAME=SAVED_NICK;
+  if(ONLINE&&FB_DB&&FB_API&&CODE){
+    const{ref,update}=FB_API;
+    const myName=activeNick(window.HOSTING?'Host':'Pemain '+PEER_ID.slice(-3));
+    if(window.HOSTING){
+      update(ref(FB_DB,'rvf/'+CODE+'/meta'),{hostName:myName}).catch(()=>{});
+      update(ref(FB_DB,'rvfRooms/'+CODE),{hostName:myName,updatedAt:Date.now()}).catch(()=>{});
+      updateRoomSlotName(PEER_ID,myName);
+    }else if(window.MIRROR){
+      update(ref(FB_DB,'rvf/'+CODE+'/peers/'+PEER_ID),{name:myName}).catch(()=>{});
+      updateRoomSlotName(PEER_ID,myName);
+    }
+  }
+}
+function activeNick(fallback){return SAVED_NICK||fallback||'Pemain'}
+
+function resetMatchStateOnly(){
+  clearTimeout(timer);timer=null;
+  S=null;DRF=0;DFT=null;
+  if($('game'))$('game').hidden=true;
+  if($('draft'))$('draft').hidden=true;
+  if($('rc'))$('rc').hidden=true;
+  if($('log'))$('log').innerHTML='';
+}
+
+function fullResetToMenu(){
+  resetMatchStateOnly();
+  removeCurrentRoomPresence();
+  clearFbListeners();
+  ONLINE=0;window.HOSTING=0;window.MIRROR=0;ROOM_LOCKED=false;ROOM_SLOTS={};ROOM_EVENTS=[];CONNECTED_PEERS_MAP={};
+  MODE='normal';
+  if($('modeSel')){$('modeSel').value='normal';$('modeSel').disabled=false}
+  if($('n'))$('n').disabled=false;
+  if($('onlineRoomMeta')){$('onlineRoomMeta').hidden=true;$('onlineRoomMeta').innerHTML=''}
+  if($('roomParticipantsBox')){$('roomParticipantsBox').hidden=true;$('roomParticipantsBox').innerHTML=''}
+  if($('roomEventsBox')){$('roomEventsBox').hidden=true;$('roomEventsBox').innerHTML=''}
+  if($('net'))$('net').hidden=true;
+  if($('setup'))$('setup').hidden=true;
+  if($('chatc'))$('chatc').hidden=true;
+  if($('menu'))$('menu').hidden=false;
+  draw();
+}
+
+function setSessionMode(m){
+  if(ONLINE&&ROOM_LOCKED)return;
+  MODE=m||'normal';
+  DRF=0;DFT=null;
+  if(ONLINE&&window.HOSTING)ensureRoomSlotsInitialized(+$('n').value);
+  roster();
+  pushLobbyConfig();
+}
+
+function pickMode(m){
+  syncNick($('nickMenu')?.value||'');
+  MODE=m;DRF=0;DFT=null;ROOM_LOCKED=false;
+  if($('modeSel')){$('modeSel').value=m;$('modeSel').disabled=false}
+  if($('n'))$('n').disabled=false;
+  if($('menu'))$('menu').hidden=true;
+  if($('net'))$('net').hidden=true;
+  if($('setup'))$('setup').hidden=false;
+  roster();sfx('click');
+}
+
+const ROLES={R:['Thief','Survivor','Cleric','Wrestler','Sheriff','Engineer'],F:['Cowboy','Runner','Sniper','Hypnotist','Hookmaster']};
+const INFO={Thief:'Evasion: saat akan tertangkap, lempar D6; 1-3 lolos dan lari 3 kotak. Jebakan: lempar 2 dadu, pakai yang terbaik.',Survivor:'Courage: saat Pingsan, tiap awal giliran lempar D6; 5-6 bangkit dan langsung jalan. Instinct: hasil jebakan 2-3 diabaikan.',Cleric:'Resurrection: hilangkan Stun/Pingsan satu Rodent dalam garis lurus ≤4 kotak. CD 1 giliran.',Wrestler:'Duel: saat sekotak dengan Feline (atau akan ditangkap) lempar D6 vs Feline. 6 atau ≥ Feline menang: Feline Stun, kamu kabur D6 langkah. Kalah: Pingsan.',Sheriff:'Saat ada Rodent Pingsan: Justice Shoot (Feline garis lurus ≤3 kotak, D6 1-3 = Super Stun) dan Fast Act (reroll dadu jalan, pakai terbesar).',Engineer:'Inflator: di awal giliran matikan 1 jebakan; aktif lagi setelah dilewati Rodent. Memakai lagi mengaktifkan jebakan sebelumnya.',Cowboy:'Lasso: 1x per giliran, Rodent garis lurus ≤4 kotak, D6 1-3 ditarik ke kotakmu (tertangkap). Tidak bisa ke terowongan.',Runner:'Sprint: reroll dadu jalan, pakai terbesar. Hasil 6 boleh lempar sekali lagi.',Sniper:'Snipe Shoot: di awal giliran tembak Rodent di garis lurus (bukan terowongan). D6 5-6 = Pingsan dan boleh tembak sekali lagi. Gagal: jalan 2 langkah.',Hypnotist:'Mind Control: Rodent garis lurus ≤10 kotak lempar D6; gagal (1-3), salah satu ditarik D6 langkah ke arahmu. CD 3.',Hookmaster:'Grappling Hook: Rodent garis lurus ≤4 kotak satu arah lempar D6; 5-6 selamat, yang terkecil ditarik 1 kotak. CD 2.'};
+ROLES.R.push('Whisperer','Knight','Teleporter');ROLES.F.push('Rangers','Blackhole','Glutony');
+Object.assign(INFO,{Whisperer:'Whisper: Feline dalam jarak jalur ≤6 lempar D6; 1-4 gagal. Lempar D6 lagi lalu semua yang gagal digerakkan (prototype: didorong menjauh). CD 4.',Knight:'Bila tak ada Rodent Aktif lain ≤5 kotak lurus: Sword (Feline sekotak/di depan, D6 1-3 Stun) atau Bow (Feline lurus ≤5, D6 5-6 Stun), salah satu per giliran. Shield: 1x/ronde, Feline yang menangkapmu lempar D6, 1-3 gagal.',Rangers:'Hunting Arrow: mulai 3 panah, +1 tiap awal giliran (maks 3). Tembak Rodent lurus ≤6; tiap panah D6 1-3 kena. 1=Stun, 2=Super Stun, 3=Pingsan.',Blackhole:'Devour: di akhir giliran pilih kotak jarak jalur ≤5; semua pemain di kotak itu dan 4 sisinya lempar D6, 1-3 terseret ke kotakmu. CD 5.'});
+INFO.Hypnotist='Mind Control: Rodent dalam jarak jalur ≤10 lempar D6; yang gagal (1-3) dipilih satu, lalu KAMU yang menggerakkannya langkah demi langkah sejauh D6 (hanya mengendalikan, bukan teleport). CD 3.';INFO.Whisperer='Whisper: Feline dalam jarak jalur ≤6 lempar D6; 1-4 gagal. Lempar D6 lagi lalu kamu mengarahkan semua yang gagal bersamaan, satu arah per langkah. CD 4.';
+const TM={Thief:'Reaktif (akan ditangkap/ditarget)',Survivor:'Awal giliran (saat Pingsan) · pasif jebakan',Cleric:'Kapan saja · garis LURUS ≤4',Wrestler:'Interupsi · sekotak (jarak 0), 1x per ronde',Sheriff:'Kapan saja · garis LURUS ≤3; Fast Act saat lempar dadu',Engineer:'AWAL giliran · jebakan mana pun (klik peta)',Cowboy:'Kapan saja · garis LURUS ≤4',Runner:'Saat lempar dadu jalan',Sniper:'AWAL giliran · garis LURUS',Hypnotist:'AWAL giliran · jarak JALUR ≤10 (bisa berbelok)',Hookmaster:'AKHIR giliran · garis LURUS ≤4 satu arah',Whisperer:'Kapan saja · jarak JALUR ≤6 (bisa berbelok)',Knight:'Kapan saja · Sword sekotak/depan, Bow LURUS ≤5; Shield reaktif',Rangers:'AWAL giliran · garis LURUS ≤6',Blackhole:'AKHIR giliran · jarak JALUR ≤5 (bisa berbelok), area +' };
+INFO.Teleporter='Portal: di AKHIR giliran, pasang Portal 1 di kotak tepat di depanmu dan Portal 2 ≤10 kotak jalur dari Portal 1 (kotak kosong, bukan Markas+4 kotak, tak melewati Pintu terkunci). Rodent pertama di kotak Portal bisa Teleport; kedua Portal hilang, CD 4.';INFO.Glutony='Big Stomach: sekali per giliran, saat sekotak/melewati Rodent Pingsan, telan dia (hilang dari arena, Kue/Kunci terjatuh). Tiap 2 giliran lempar D6; 1-3 muntahkan 3 kotak di depan (bangun). Kena Stun: langsung muntah ke arah penyerang. Hanya satu.';TM.Teleporter='AKHIR giliran (pasang) · Teleport kapan saja · jarak JALUR';TM.Glutony='Kapan saja · sekotak / saat melewati Rodent Pingsan';
+ROLES.R.push('Guardian','Hacker');ROLES.F.push('Warper');
+INFO.Guardian='Shield Area: 1x per ronde, saat kemampuan Feline/penangkapan mengincar kotakmu atau Rodent lurus ≤1 kotak darimu, lempar D6; 1-3 semuanya kebal. (Berlaku untuk tangkapan, Lasso, Sniper, Rangers.)';INFO.Hacker='Hacking: di AWAL giliran, tanpa lempar dadu jalan, retas 1x: Pintu terkunci (D6 6 = terbuka tanpa Kunci) atau Jebakan di garis lurus (D6 1-3 = mati untuk Rodent, aktif untuk Feline 4 ronde).';INFO.Warper='Shifting: setelah menangkap atau melewati Rodent Pingsan, pindahkan dia sampai 10 kotak jalur ke kotak kosong (klik peta).';
+TM.Guardian='Reaktif · area lurus ≤1 kotak';TM.Hacker='AWAL giliran (menggantikan lempar dadu) · garis LURUS';TM.Warper='Setelah menangkap/melewati Rodent Pingsan · jarak JALUR ≤10';
+ROLES.R.push('Rider');ROLES.F.push('Kitten','Maid','Arbiter');
+Object.assign(INFO,{Wrestler:'Duel: kapanpun saat 0 kotak dengan Feline. Wrestler lempar D6 dulu, lalu Feline: 6 = menang otomatis, 1 = Pingsan otomatis, selain itu menang jika ≥ Feline. Feline kalah kena Super Stun dan Wrestler lanjut sisa Dadu Jalan. Feline yang sama maks 1x per ronde.',Engineer:'Inflator: di giliran sendiri (kapan saja) nonaktifkan 1 jebakan (klik peta); aktif lagi setelah dilewati Rodent. Melebihi jumlah, jebakan lama aktif lagi.',Teleporter:'Portal: di akhir giliran pasang 2 Portal (1 di kotak depanmu, 1 ≤10 kotak dari Portal pertama). Rodent Pingsan di Portal otomatis pindah. Teleport: Rodent pertama di Portal pindah dan lanjut jalan. Portal hilang setelah dipakai atau diganti; CD 4 sejak dipasang atau dipakai.',Sheriff:'Saat ada Rodent Pingsan: Justice Shoot (1x, Feline garis lurus ≤4 kotak, D6 1-3 = Super Stun) dan Fast Act (reroll dadu jalan, pakai terbesar).',Whisperer:'Whisper: Feline dalam jarak jalur ≤6 kotak lempar D6; 1-4 gagal. Lempar D6 lagi lalu kamu mengarahkan semua yang gagal bersamaan. CD 3.',Knight:'Bila tak ada Rodent Aktif lain ≤3 kotak lurus: Sword (Feline sekotak/di depan, D6 1-3 Super Stun) atau Bow (Feline lurus ≤5 kotak, D6 5-6 Stun), salah satu per giliran. Shield: sekali per ronde, Feline yang menangkapmu lempar D6, 1-3 gagal.',Blackhole:'Devour: di akhir giliran pilih kotak jarak jalur ≤5 kotak; semua pemain di kotak itu dan 4 sisinya lempar D6, 1-3 terseret ke kotakmu. CD 4.',Hookmaster:'Grappling Hook: setelah berjalan, Rodent garis lurus ≤6 kotak satu arah lempar D6 (5-6 selamat, yang terkecil ditarik 1 kotak. CD 2.',Kitten:'Young and Small: bebas berjalan di terowongan, jalan lagi bila dadu jalan 6, dan terkena Jebakan seperti Rodent.',Rider:'Vehicle: kapanpun di giliranmu bawa 1 Rodent sekotak (turun otomatis di akhir giliran) agar ikut bergerak. Dadu jalan D12, tanpa lempar ulang.',Maid:'Berhenti lebih awal di kotak depan Terowongan lalu: Patching Hole (tutup 1 terowongan kosong, terbuka lagi jika kamu menutup yang lain) atau Vacuum (semua pemain di dalam lempar D6; 1-3 tertarik ke kotakmu). CD 3 bersama.',Arbiter:'Seal Skill: di awal giliran segel seluruh kemampuan 1 Rodent Aktif dalam jarak jalur ≤6 kotak. Tiap awal gilirannya ia lempar D6, 5-6 bebas. Tak bisa dipakai lagi selama masih ada yang tersegel; setelah bebas CD 5.'});
+Object.assign(TM,{Wrestler:'Kapan saja · sekotak (jarak 0)',Engineer:'Kapan saja · jebakan mana pun (klik peta)',Sheriff:'Kapan saja · garis LURUS ≤4; Fast Act saat lempar dadu',Knight:'Kapan saja · Sword sekotak/depan, Bow LURUS ≤5; Shield reaktif',Hookmaster:'AKHIR giliran · garis LURUS ≤6 satu arah',Kitten:'Pasif',Rider:'Kapan saja · sekotak/dilewati',Maid:'Kapan saja (menghentikan jalan) · kotak di depan terowongan',Arbiter:'AWAL giliran · jarak JALUR ≤6'});
+ROLES.R.push('Soulmancer','Sweetheart');ROLES.F.push('Sentinel');
+Object.assign(INFO,{Hacker:'Hacking: di AWAL giliran, tanpa lempar dadu jalan, retas 1x lewat klik di peta: Pintu terkunci (D6 6 = terbuka tanpa Kunci); Terowongan (kamu di dalamnya atau ≤2 kotak di depannya, D6 1-3: Feline tak bisa masuk/keluar/ditarget 3 giliran); atau Jebakan MANA SAJA di arena (D6 1-3: mati untuk Rodent, aktif untuk Feline 4 giliran).',Warper:'Shifting: setelah menangkap atau melewati Rodent Pingsan, pindahkan dia sampai 10 kotak jalur ke kotak kosong (klik peta). Selama masih sekotak dengan Rodent Pingsan, kamu bisa terus memindahkannya.',Sentinel:'Recall (awal giliran, CD 4): langsung kembali ke Markas Feline. Alarm (akhir giliran, CD 3): pasang 1 token Alarm di kotak kosong ≥4 kotak dari semua Rodent; bila Rodent lewat/berhenti di sana, semua Feline langsung bergerak D6 (prototype: otomatis mengejar pemicu).',Sweetheart:'I Choose You: di awal giliran, tanpa Partner, pilih 1 Rodent dalam jarak jalur ≤5 kotak. Break Up: di awal giliran putus (CD 5). Partner: pakai kemampuan Partner saat tidak CD (terhitung CD Partner), walau Partner Pingsan. Support each other: Partner ≤4 kotak berbagi Buff Kue dan Dadu Reaksi jebakan dilempar 2x pilih terbaik.',Soulmancer:'Soul Blast: di awal giliran, kamu Pingsan sementara dan merasuki 1 Rodent Pingsan lain memakai kemampuannya; tak bisa dibangunkan Rodent lain. Di awal/akhir giliran boleh kembali ke tubuh (rasukan kembali Pingsan, CD 3). Tubuhmu ditangkap = keduanya Pingsan. Tubuh sekotak dengan tubuhmu = keduanya bangun.'});
+Object.assign(TM,{Hacker:'AWAL giliran (ganti lempar dadu) · klik Pintu / Terowongan ≤2 / Jebakan mana pun',Warper:'Setelah menangkap/melewati, atau selama sekotak dengan Rodent Pingsan · jarak JALUR ≤10',Sentinel:'Recall AWAL · Alarm AKHIR (klik peta)',Sweetheart:'AWAL giliran · jarak JALUR ≤5 (Partner), dukungan ≤4',Soulmancer:'AWAL giliran; kembali awal/akhir'});
+Object.assign(INFO,{Thief:'Evasion: saat akan tertangkap atau terkena kemampuan Feline yang tidak memaksamu lempar dadu, lempar D6; 1-3 lolos dan bergerak bebas 3 kotak. Dodge: saat kena jebakan lempar 2 dadu, pilih salah satu.',Survivor:'Courage: saat Pingsan, tiap awal giliran lempar D6; 5-6 bangkit dan langsung jalan. Resistance: pada Dadu Reaksi jebakan, hasil 2-3 tidak berlaku.',Teleporter:'Portal: di akhir giliran pasang 2 Portal (1 di kotak depanmu, 1 ≤10 kotak dari Portal pertama), bukan di Markas atau kotak berisi Jebakan/Kunci/Kue, tidak melewati Pintu terkunci. Rodent Pingsan di Portal otomatis pindah. Teleport: Rodent pertama di Portal pindah dan lanjut jalan. Reset: Portal hilang setelah dipakai atau diganti; CD 4 sejak dipasang atau dipakai.',Soulmancer:'Soul Blast: di awal giliran kamu Pingsan dan merasuki 1 Rodent Pingsan lain memakai kemampuannya. Di awal/akhir giliran boleh bangun kembali ke tubuhmu (rasukan kembali Pingsan, CD 3). Bila yang dirasuki tertangkap/Pingsan, kamu kembali ke tubuh dalam keadaan Pingsan. Bila tubuhmu dibangunkan Rodent lain, Soul Blast berhenti dan kamu bangun. Sekotak dengan tubuhmu = keduanya bangun.',Rider:'Vehicle: Dadu Jalan otomatis D12 tanpa lempar ulang. Kapanpun di giliranmu bawa Rodent sekotak atau yang dilewati; hasil Dadu Reaksi jebakan Rider berlaku untuk penumpang, dan ikut masuk Portal. Passenger Seat: maksimal 1 penumpang.',Hacker:'Hacking: di AWAL giliran (kecuali di Markas), tanpa lempar dadu jalan, retas 1x lewat klik peta: Pintu terkunci (D6 6 = terbuka tanpa Kunci); Terowongan MANA SAJA (D6 1-3: Feline tak bisa masuk/keluar/ditarget 3 giliran); Jebakan MANA SAJA (D6 1-3: nonaktif untuk Rodent, aktif untuk Feline sampai satu Feline dapat 1-3 pada Dadu Reaksinya).',Sweetheart:'I Choose You: awal giliran, tanpa Partner, pilih 1 Rodent ≤5 kotak jalur. Break Up: awal giliran putus (CD 5). Partner: pinjam kemampuan Partner saat tidak CD (CD kemampuan itu aktif), selama Partner tidak disegel; boleh walau Partner Pingsan. Support System: Partner ≤4 kotak = Dadu Reaksi jebakan 2x pilih terbaik; bila Sweetheart memegang Kue, Partner ikut Blessing.',Sniper:'Snipe Shoot: di awal giliran tembak Rodent di garis lurus (bukan terowongan). D6 5-6 = Pingsan, boleh menembak sekali lagi. Gagal: jalan 2 langkah. Happy Hunting: setelah berhasil mengenai target, kamu bisa reroll sekali tembakan yang gagal.',Sentinel:'Recall (awal giliran, CD 4): langsung kembali ke Markas Feline. Alarm (pasif, CD 3): tiap Rodent melewati/memicu Jebakan, semua Feline yang tidak Stun/Pingsan langsung bergerak D6 (prototype: otomatis mengejar pemicu).',Hookmaster:'Grappling Hook: setelah berjalan, Rodent garis lurus ≤6 kotak satu arah lempar D6 (5-6 selamat); pilih satu yang gagal, Hookmaster lempar D6 dan target ditarik mendekat sejauh hasilnya. CD 2.',Arbiter:'Seal Skill: di awal giliran segel seluruh kemampuan 1 Rodent Aktif ≤6 kotak jalur. CD 4. Di akhir giliran Rodent itu, ia lempar D6; 5-6 lepas dari segel.',Warper:'Shifting: setelah menangkap atau melewati Rodent Pingsan, pindahkan dia sampai 10 kotak jalur ke kotak kosong (bukan berisi Pemain, Kunci, Kue, Jebakan, Terowongan, Markas); klik peta. Selama sekotak dengan Rodent Pingsan kamu bisa terus memindahkannya.',Glutony:'Eat: sekali per giliran, saat sekotak atau melewati Rodent Pingsan, telan dia (hilang dari arena, tak bisa ditarget/memakai kemampuan; Kue/Kunci terjatuh). Bloated: tiap 2 giliran lempar D6; 1-3 muntahkan 3 kotak di depan (bangun). Kena Stun/Super Stun/Pingsan: langsung muntah ke arah penyerang. Hanya satu.'});
+Object.assign(TM,{Sentinel:'Recall AWAL · Alarm pasif (saat Rodent memicu jebakan)',Hacker:'AWAL giliran (kecuali di Markas) · klik Pintu / Terowongan / Jebakan mana pun'});
+const CT={Thief:['Cowboy','Sniper','Rangers','Hookmaster','Arbiter'],Guardian:['Cowboy','Sniper','Rangers','Blackhole','Hypnotist'],Wrestler:['Kitten','Glutony','Runner','Warper'],Knight:['Runner','Kitten','Cowboy','Glutony'],Sheriff:['Runner','Cowboy','Glutony','Kitten'],Hacker:['Maid','Kitten','Sentinel'],Engineer:['Sentinel','Kitten'],Teleporter:['Maid','Warper','Glutony','Sentinel'],Cleric:['Sniper','Rangers','Warper','Glutony'],Survivor:['Warper','Glutony','Sniper'],Soulmancer:['Warper','Glutony','Arbiter'],Whisperer:['Runner','Hookmaster','Cowboy','Hypnotist'],Rider:['Maid','Hookmaster','Blackhole'],Sweetheart:['Arbiter','Glutony'],Arbiter:['Cleric','Sheriff','Wrestler','Knight','Hacker','Engineer','Teleporter','Soulmancer','Sweetheart','Whisperer','Guardian'],Sniper:['Rider','Engineer','Hacker','Wrestler','Knight'],Glutony:['Cleric','Survivor','Soulmancer','Sweetheart','Teleporter'],Warper:['Cleric','Survivor','Soulmancer'],Maid:['Hacker','Teleporter','Rider','Engineer'],Blackhole:['Rider','Guardian','Whisperer'],Hypnotist:['Wrestler','Knight','Sheriff'],Hookmaster:['Rider','Thief','Teleporter'],Cowboy:['Engineer','Cleric','Hacker'],Rangers:['Cleric','Engineer','Hacker','Teleporter'],Runner:['Rider','Teleporter'],Kitten:['Engineer','Teleporter','Hacker'],Sentinel:['Engineer','Hacker','Survivor']},STR={Arbiter:1.5,Glutony:1,Sniper:1,Cleric:1,Guardian:1,Thief:.5,Hacker:.5,Rangers:.5};
+const ROLE_JOB={
+  Thief:'carrier',Rider:'carrier',Teleporter:'carrier',
+  Survivor:'roamer',Knight:'roamer',Whisperer:'roamer',Soulmancer:'roamer',
+  Guardian:'escort',Wrestler:'escort',Cleric:'escort',Sheriff:'escort',Sweetheart:'escort',
+  Engineer:'control',Hacker:'control'
+};
+const RODENT_PICK_PRIORITY=[
+  ['carrier'],
+  ['escort','roamer'],
+  ['roamer','escort'],
+  ['control'],
+  ['escort','control'],
+  ['roamer']
+];
+const ROLE_SYNERGY={
+  Thief:['Engineer','Hacker','Guardian','Sweetheart'],
+  Rider:['Engineer','Hacker','Cleric','Guardian'],
+  Teleporter:['Hacker','Engineer','Cleric'],
+  Engineer:['Thief','Rider','Survivor','Guardian'],
+  Hacker:['Thief','Rider','Teleporter','Cleric'],
+  Guardian:['Thief','Rider','Cleric','Wrestler'],
+  Cleric:['Wrestler','Guardian','Thief','Rider'],
+  Sweetheart:['Cleric','Engineer','Hacker','Thief'],
+  Wrestler:['Cleric','Guardian','Sweetheart'],
+  Sheriff:['Cleric','Guardian','Survivor'],
+  Knight:['Whisperer','Engineer','Hacker'],
+  Whisperer:['Knight','Thief','Rider'],
+  Survivor:['Engineer','Hacker','Cleric'],
+  Soulmancer:['Cleric','Guardian','Hacker']
+};
+INFO.Hacker='Hacking: di AWAL giliran (tidak di Markas), tanpa lempar dadu jalan, retas 1x lewat klik peta: Pintu terkunci (D6 6 = terbuka tanpa Kunci); Terowongan MANA SAJA (D6 1-3: Feline tak bisa masuk/keluar/ditarget 3 giliran); Jebakan MANA SAJA (D6 1-3: mati untuk Rodent, aktif untuk Feline hanya 1x trigger, lalu CD 2 ronde dan normal lagi).';INFO.Engineer='Inflator: di giliran sendiri (kapan saja, juga saat di Markas) nonaktifkan 1 jebakan (klik peta); aktif lagi setelah dilewati Rodent. Melebihi jumlah, jebakan lama aktif lagi.';
+const TY={Martial:'Thief,Survivor,Wrestler,Sheriff,Knight,Cowboy,Kitten,Glutony,Runner,Sniper,Rangers',Arcane:'Teleporter,Cleric,Blackhole,Arbiter',Tech:'Engineer,Rider,Guardian,Hacker,Sentinel,Hookmaster,Maid',Psionic:'Soulmancer,Whisperer,Sweetheart,Hypnotist,Warper'};
+for(const[t,a]of Object.entries(TY))a.split(',').forEach(r=>{if(INFO[r])INFO[r]='['+t+'] '+INFO[r]});
+for(let i=3;i<=8;i++){
+  $('n').add(new Option(i+' pemain ('+FORM[i][0]+' Rodent vs '+FORM[i][1]+' Feline)',i));
+  $('netCountSel').add(new Option(i+' pemain ('+FORM[i][0]+' Rodent vs '+FORM[i][1]+' Feline)',i));
+}
+
+let ROOM_LOCKED=false;
+let ROOM_SLOTS={};
+let ROOM_EVENTS=[];
+let CONNECTED_PEERS_MAP={};
+
+function addRoomEvent(text){
+  const ev={id:Date.now()+'_'+Math.random().toString(36).slice(2,6),text:String(text).slice(0,120),ts:Date.now()};
+  ROOM_EVENTS.push(ev);
+  if(ROOM_EVENTS.length>25)ROOM_EVENTS=ROOM_EVENTS.slice(-25);
+  renderRoomEventsUI();
+}
+
+function renderRoomEventsUI(){
+  const box=$('roomEventsBox');
+  if(!box)return;
+  if(!ONLINE||!ROOM_EVENTS.length){box.hidden=true;box.innerHTML='';return}
+  box.hidden=false;
+  box.innerHTML=ROOM_EVENTS.slice(-8).reverse().map(e=>'<div>• '+e.text+'</div>').join('');
+}
+
+function defaultRoleForSlot(slotIdx,n){
+  if(MODE=='fast')return '—';
+  const[r]=FORM[n];
+  const rl=ROLES[slotIdx<r?'R':'F'];
+  const k=(slotIdx<r?slotIdx:slotIdx-r)%rl.length;
+  return rl[k];
+}
+
+function ensureRoomSlotsInitialized(n){
+  const next={};
+  for(let i=0;i<n;i++){
+    const prev=ROOM_SLOTS[i]||{};
+    let role=prev.role||defaultRoleForSlot(i,n);
+    if(MODE=='fast')role='—';
+    const[r]=FORM[n];
+    const allowed=ROLES[i<r?'R':'F'];
+    if(MODE=='normal'&&!allowed.includes(role))role=allowed[0];
+    next[String(i)]={
+      ownerId:prev.ownerId||'',
+      ownerName:prev.ownerName||'',
+      role,
+      ready:prev.ownerId?!!prev.ready:false
+    };
+  }
+  ROOM_SLOTS=next;
+}
+
+function updateRoomSlotName(peerId,newName){
+  let changed=false;
+  Object.values(ROOM_SLOTS).forEach(sl=>{
+    if(sl&&sl.ownerId===peerId&&sl.ownerName!==newName){
+      sl.ownerName=newName;
+      changed=true;
+    }
+  });
+  if(changed&&window.HOSTING)bcastLobby();
+}
+
+function roster(){
+  const n=+$('n').value,[r,f]=FORM[n];
+  if(ONLINE&&window.HOSTING)ensureRoomSlotsInitialized(n);
+  let h='';
+  for(let i=0;i<n;i++){
+    const t=i<r?'Rodent '+(i+1):'Feline '+(i-r+1);
+    const tm=i<r?'R':'F';
+    const rl=ROLES[tm];
+    if(ONLINE){
+      const sl=ROOM_SLOTS[i]||ROOM_SLOTS[String(i)]||{ownerId:'',ownerName:'',role:defaultRoleForSlot(i,n),ready:false};
+      const isMine=sl.ownerId===PEER_ID;
+      const takenByOther=!!sl.ownerId&&!isMine;
+      const roleOpts=['—',...rl];
+      const canEditRole=(MODE=='normal')&&isMine;
+      h+='<div class="slot-box">'
+        +'<div style="display:flex;justify-content:space-between;align-items:center;gap:6px">'
+        +'<b>'+t+'</b>'
+        +'<span>'+(sl.ownerId?'<b>'+(isMine?'Kamu ('+sl.ownerName+')':sl.ownerName)+'</b>'+(sl.ownerId===HOST_PEER_ID?' <span class="badge b-lock">Host</span>':' <span class="badge '+(sl.ready?'b-ok':'b-wait')+'">'+(sl.ready?'Siap':'Belum Siap')+'</span>'):'<i>Kosong</i>')+'</span>'
+        +'</div>'
+        +'<div class="row" style="margin-top:6px">'
+        +(isMine
+          ?'<button type="button" onclick="releaseMySlot('+i+')">Lepas slot</button>'
+          :'<button type="button" '+(takenByOther?'disabled':'')+' onclick="claimRoomSlot('+i+')">'+(takenByOther?'Terisi':'Pilih slot')+'</button>')
+        +'<select class="rl" data-t="'+tm+'" data-slot="'+i+'" onchange="onSlotRoleChange('+i+',this.value)"'+(canEditRole?'':' disabled')
+        +'>'+roleOpts.map(x=>{
+          const disabled=(MODE=='fast'&&x!='—')||(MODE=='normal'&&x=='—')||(MODE=='normal'&&x!='—'&&!isRoleAvailableInTeam(tm,x,i));
+          return '<option value="'+x+'"'+(x==sl.role?' selected':'')+(disabled?' disabled':'')+'>'+x+'</option>';
+        }).join('')+'</select>'
+        +'</div></div>';
+    }else{
+      const prevAi=[...document.querySelectorAll('.ai')].map(s=>s.value);
+      const prevRl=[...document.querySelectorAll('.rl')].map(s=>s.value);
+      const k=(i<r?i:i-r)%rl.length+1;
+      const aiVal=prevAi[i]!==undefined?prevAi[i]:(i>0?'1':'0');
+      const rlVal=prevRl[i]!==undefined?prevRl[i]:(MODE=='fast'?'—':rl[k-1]);
+      h+='<div class="row"><b>'+t+'</b>'
+        +'<select class="ai" onchange="roster();pushLobbyConfig()">'
+        +'<option value="0"'+(aiVal=='0'?' selected':'')+'>Manusia</option>'
+        +'<option value="1"'+(aiVal=='1'?' selected':'')+'>AI</option>'
+        +'</select>'
+        +'<select class="rl" data-t="'+tm+'" onchange="uniq();pushLobbyConfig()">'
+        +['—',...rl].map(x=>'<option'+(x==rlVal?' selected':'')+'>'+x+'</option>').join('')
+        +'</select></div>';
+    }
+  }
+  $('roster').innerHTML=h;
+  if(!ONLINE)uniq();
+  renderRoomParticipantsUI();
+  updateStartButtonState();
+}
+
+function isRoleAvailableInTeam(tm,roleName,forSlotIdx){
+  const n=+$('n').value,[r]=FORM[n];
+  for(let i=0;i<n;i++){
+    if(i===forSlotIdx)continue;
+    const slotTm=i<r?'R':'F';
+    if(slotTm!==tm)continue;
+    const sl=ROOM_SLOTS[i]||ROOM_SLOTS[String(i)];
+    if(sl&&sl.role===roleName)return false;
+  }
+  return true;
+}
+
+function myCurrentSlotIndex(){
+  const n=+$('n').value;
+  for(let i=0;i<n;i++){
+    const sl=ROOM_SLOTS[i]||ROOM_SLOTS[String(i)];
+    if(sl&&sl.ownerId===PEER_ID)return i;
+  }
+  return -1;
+}
+
+function claimRoomSlot(slotIdx){
+  if(!ONLINE)return;
+  const n=+$('n').value;
+  if(slotIdx<0||slotIdx>=n)return;
+  const target=ROOM_SLOTS[slotIdx]||ROOM_SLOTS[String(slotIdx)];
+  if(target&&target.ownerId&&target.ownerId!==PEER_ID){
+    addRoomEvent('Slot ini sudah ditempati oleh '+target.ownerName+'.');
+    return;
+  }
+  const myName=activeNick(window.HOSTING?'Host':'Pemain '+PEER_ID.slice(-3));
+  if(window.HOSTING){
+    applyClaimSlot(PEER_ID,myName,slotIdx);
+  }else if(window.MIRROR){
+    sendCmd({t:'claimSlot',slot:slotIdx});
+  }
+}
+
+function releaseMySlot(slotIdx){
+  if(!ONLINE)return;
+  const target=ROOM_SLOTS[slotIdx]||ROOM_SLOTS[String(slotIdx)];
+  if(!target||target.ownerId!==PEER_ID)return;
+  if(window.HOSTING){
+    applyReleaseSlot(PEER_ID,slotIdx);
+  }else if(window.MIRROR){
+    sendCmd({t:'releaseSlot',slot:slotIdx});
+  }
+}
+
+function onSlotRoleChange(slotIdx,newRole){
+  if(!ONLINE||MODE!=='normal')return;
+  const target=ROOM_SLOTS[slotIdx]||ROOM_SLOTS[String(slotIdx)];
+  if(!target||target.ownerId!==PEER_ID)return;
+  if(window.HOSTING){
+    applyRoleChange(PEER_ID,slotIdx,newRole);
+  }else if(window.MIRROR){
+    sendCmd({t:'setSlotRole',slot:slotIdx,role:newRole});
+  }
+}
+
+function toggleMyReady(){
+  if(!ONLINE||!window.MIRROR)return;
+  const mySlot=myCurrentSlotIndex();
+  const curReady=mySlot>=0?!!(ROOM_SLOTS[mySlot]||ROOM_SLOTS[String(mySlot)])?.ready:!!CONNECTED_PEERS_MAP[PEER_ID]?.ready;
+  sendCmd({t:'setReady',ready:!curReady});
+}
+
+function applyClaimSlot(pid,pName,slotIdx){
+  const n=+$('n').value,[r]=FORM[n];
+  ensureRoomSlotsInitialized(n);
+  const target=ROOM_SLOTS[String(slotIdx)];
+  if(!target||(target.ownerId&&target.ownerId!==pid))return false;
+  Object.keys(ROOM_SLOTS).forEach(k=>{
+    if(ROOM_SLOTS[k]&&ROOM_SLOTS[k].ownerId===pid&&+k!==slotIdx){
+      ROOM_SLOTS[k]={
+        ownerId:'',
+        ownerName:'',
+        role:defaultRoleForSlot(+k,n),
+        ready:false
+      };
+    }
+  });
+  const tm=slotIdx<r?'R':'F';
+  let role=target.role;
+  if(MODE=='fast')role='—';
+  else if(MODE=='normal'&&(!ROLES[tm].includes(role)||!isRoleAvailableInTeam(tm,role,slotIdx))){
+    role=ROLES[tm].find(x=>isRoleAvailableInTeam(tm,x,slotIdx))||ROLES[tm][0];
+  }
+  ROOM_SLOTS[String(slotIdx)]={ownerId:pid,ownerName:pName,role,ready:false};
+  const label=(slotIdx<r?'Rodent '+(slotIdx+1):'Feline '+(slotIdx-r+1));
+  addRoomEvent(pName+' memilih slot '+label+'.');
+  roster();
+  bcastLobby();
+  return true;
+}
+
+function applyReleaseSlot(pid,slotIdx){
+  const n=+$('n').value,[r]=FORM[n];
+  const target=ROOM_SLOTS[String(slotIdx)];
+  if(!target||target.ownerId!==pid)return false;
+  const pName=target.ownerName||pid;
+  ROOM_SLOTS[String(slotIdx)]={ownerId:'',ownerName:'',role:defaultRoleForSlot(slotIdx,n),ready:false};
+  const label=(slotIdx<r?'Rodent '+(slotIdx+1):'Feline '+(slotIdx-r+1));
+  addRoomEvent(pName+' melepas slot '+label+'.');
+  roster();
+  bcastLobby();
+  return true;
+}
+
+function applyRoleChange(pid,slotIdx,newRole){
+  if(MODE!=='normal')return false;
+  const n=+$('n').value,[r]=FORM[n];
+  const target=ROOM_SLOTS[String(slotIdx)];
+  if(!target||target.ownerId!==pid)return false;
+  const tm=slotIdx<r?'R':'F';
+  if(!ROLES[tm].includes(newRole))return false;
+  if(!isRoleAvailableInTeam(tm,newRole,slotIdx))return false;
+  target.role=newRole;
+  target.ready=false;
+  const label=(slotIdx<r?'Rodent '+(slotIdx+1):'Feline '+(slotIdx-r+1));
+  addRoomEvent((target.ownerName||pid)+' memilih role '+newRole+' di '+label+' (status Siap direset).');
+  roster();
+  bcastLobby();
+  return true;
+}
+
+function applyReadyChange(pid,readyVal){
+  const rdy=!!readyVal;
+  if(CONNECTED_PEERS_MAP[pid])CONNECTED_PEERS_MAP[pid].ready=rdy;
+  let pName=CONNECTED_PEERS_MAP[pid]?.name||'';
+  Object.values(ROOM_SLOTS).forEach(sl=>{
+    if(sl&&sl.ownerId===pid){
+      sl.ready=rdy;
+      pName=sl.ownerName||pName;
+    }
+  });
+  if(pName)addRoomEvent(pName+' sekarang '+(rdy?'SIAP':'BELUM SIAP')+'.');
+  roster();
+  bcastLobby();
+}
+
+function kickPeer(pid){
+  if(!ONLINE||!window.HOSTING||!pid||pid===PEER_ID)return;
+  const pName=CONNECTED_PEERS_MAP[pid]?.name||pid.slice(0,6);
+  Object.keys(ROOM_SLOTS).forEach(k=>{
+    if(ROOM_SLOTS[k]&&ROOM_SLOTS[k].ownerId===pid){
+      ROOM_SLOTS[k]={ownerId:'',ownerName:'',role:defaultRoleForSlot(+k,+$('n').value),ready:false};
+    }
+  });
+  delete CONNECTED_PEERS_MAP[pid];
+  NLOBBY=NLOBBY.filter(id=>id!==pid);
+  addRoomEvent('Room Master mengeluarkan '+pName+' dari room.');
+  if(FB_DB&&FB_API&&CODE){
+    const{ref,set,remove}=FB_API;
+    set(ref(FB_DB,'rvf/'+CODE+'/kicked/'+pid),{at:Date.now()}).catch(()=>{});
+    remove(ref(FB_DB,'rvf/'+CODE+'/peers/'+pid)).catch(()=>{});
+  }
+  roster();
+  bcastLobby();
+}
+
+function renderRoomParticipantsUI(){
+  const box=$('roomParticipantsBox');
+  if(!box)return;
+  if(!ONLINE){box.hidden=true;box.innerHTML='';return}
+  box.hidden=false;
+  const peers=Object.entries(CONNECTED_PEERS_MAP).filter(([id])=>id!==PEER_ID);
+  let h='<div class="slot-box"><b>👥 Peserta Room</b><br>';
+  h+='<div style="margin:4px 0">• <b>'+activeNick('Host')+'</b> <span class="badge b-lock">Room Master</span></div>';
+  if(!peers.length){
+    h+='<div><small>Belum ada peserta lain yang bergabung.</small></div>';
+  }else{
+    peers.forEach(([pid,info])=>{
+      const rdy=!!info.ready;
+      const slotIdx=Object.keys(ROOM_SLOTS).find(k=>ROOM_SLOTS[k]&&ROOM_SLOTS[k].ownerId===pid);
+      const n=+$('n').value,[r]=FORM[n];
+      const slotTxt=slotIdx!==undefined?(+slotIdx<r?'Rodent '+(+slotIdx+1):'Feline '+(+slotIdx-r+1)):'Belum pilih slot';
+      h+='<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin:4px 0">'
+        +'<span>• <b>'+info.name+'</b> <small>('+slotTxt+')</small> <span class="badge '+(rdy?'b-ok':'b-wait')+'">'+(rdy?'Siap':'Belum Siap')+'</span></span>'
+        +(window.HOSTING?'<button type="button" onclick="kickPeer(\''+pid+'\')">Kick</button>':'')
+        +'</div>';
+    });
+  }
+  if(window.MIRROR){
+    const mySlot=myCurrentSlotIndex();
+    const curReady=mySlot>=0?!!(ROOM_SLOTS[mySlot]||ROOM_SLOTS[String(mySlot)])?.ready:!!CONNECTED_PEERS_MAP[PEER_ID]?.ready;
+    h+='<div style="margin-top:6px"><button type="button" class="'+(curReady?'':'p')+'" onclick="toggleMyReady()">'+(curReady?'✅ Siap (klik untuk Batal Siap)':'✋ Tandai Siap')+'</button></div>';
+  }
+  h+='</div>';
+  box.innerHTML=h;
+}
+
+function updateStartButtonState(){
+  const btn=$('start');
+  if(!btn)return;
+  if(ONLINE&&window.MIRROR){
+    btn.disabled=true;
+    btn.textContent='Menunggu Room Master…';
+    return;
+  }
+  btn.textContent='Mulai';
+  if(ONLINE&&window.HOSTING){
+    const peers=Object.entries(CONNECTED_PEERS_MAP).filter(([id])=>id!==PEER_ID);
+    const allReady=peers.every(([id,info])=>{
+      const slotIdx=Object.keys(ROOM_SLOTS).find(k=>ROOM_SLOTS[k]&&ROOM_SLOTS[k].ownerId===id);
+      return slotIdx!==undefined?!!(ROOM_SLOTS[slotIdx]||ROOM_SLOTS[String(slotIdx)])?.ready:!!info.ready;
+    });
+    btn.disabled=!allReady;
+  }else{
+    btn.disabled=false;
+  }
+}
+
+$('n').onchange=()=>{
+  if(ONLINE&&ROOM_LOCKED){$('n').value=LOCKED_N;return}
+  roster();pushLobbyConfig();
+};
+$('n').value=4;
+$('netCountSel').value=4;
+roster();
+$('cards').innerHTML=Object.entries(ROLES).map(([t,a])=>a.map(r=>'<p><b>'+(t=='R'?'🐭':'🐱')+' '+r+'</b><br>'+INFO[r]+'</p>').join('')).join('');
+
+function launchMatch(forcedRoles){
+  resetMatchStateOnly();
+  setMap(+$('map').value);
+  const n=+$('n').value,[r,f]=FORM[n];
+  const ai=[];
+  const rl=[];
+  for(let i=0;i<n;i++){
+    if(ONLINE){
+      const sl=ROOM_SLOTS[i]||ROOM_SLOTS[String(i)]||{};
+      ai.push(!sl.ownerId);
+      const chosenRole=forcedRoles&&forcedRoles[i]?forcedRoles[i]:(sl.role||defaultRoleForSlot(i,n));
+      rl.push(MODE=='fast'?'—':chosenRole);
+    }else{
+      const aiSel=[...document.querySelectorAll('.ai')][i]?.value||'1';
+      const rlSel=[...document.querySelectorAll('.rl')][i]?.value||defaultRoleForSlot(i,n);
+      ai.push(aiSel=='1');
+      rl.push(forcedRoles&&forcedRoles[i]?forcedRoles[i]:rlSel);
+    }
+  }
+  recordDraftHistory(rl);
+  const P=[];
+  for(let i=0;i<n;i++){const R=i<r,b=R?RB:FB;P.push({id:i,team:R?'R':'F',name:R?'R'+(i+1):'F'+(i-r+1),col:R?RC[i%5]:FC[(i-r)%3],ai:ai[i],role:rl[i],stall:3,cd:0,cd2:0,ar:3,x:b[0],y:b[1],pg:false,stun:0,imm:0,cake:false,key:false,done:false})}
+  netSeats(P);
+  S={P,mode:MODE,cur:-1,round:1,phase:'roll',steps:0,last:null,bonus:false,bonusUsed:false,cut:false,roll:0,need:1,delivered:0,off:[],hk:[],over:null,log:[],
+   cakes:CK.map(([x,y])=>({x,y,t:false})),keys:KY.map(([x,y])=>({x,y,t:false})),doors:DR.map(([x,y])=>({x,y,o:false}))};
+  syncPanelsVisibility();
+  S.bans=(MODE=='draft'&&DFT)?DFT.bn:null;
+  if(S.bans)log('🚫 Ban — Rodent: '+(S.bans.R.join(', ')||'-')+' · Feline: '+(S.bans.F.join(', ')||'-'));
+  log('Mulai ('+(MODE=='draft'?'Draft Pick':MODE=='fast'?'Fast Mode':'Normal Mode')+')! Butuh '+S.need+' Kue dibawa ke Markas.');
+  if(ONLINE&&window.HOSTING)updateRoomIndexStatus('playing');
+  endTurn();
+}
+
+$('start').onclick=()=>{
+  if(ONLINE&&window.MIRROR)return;
+  if(ONLINE&&window.HOSTING){
+    const peers=Object.entries(CONNECTED_PEERS_MAP).filter(([id])=>id!==PEER_ID);
+    const notReady=peers.filter(([id,info])=>{
+      const slotIdx=Object.keys(ROOM_SLOTS).find(k=>ROOM_SLOTS[k]&&ROOM_SLOTS[k].ownerId===id);
+      return !(slotIdx!==undefined?!!(ROOM_SLOTS[slotIdx]||ROOM_SLOTS[String(slotIdx)])?.ready:!!info.ready);
+    });
+    if(notReady.length){
+      addRoomEvent('Tidak bisa mulai: masih ada peserta yang Belum Siap.');
+      return;
+    }
+  }
+  if(MODE=='draft'&&!DRF){draftStart();return}
+  DRF=0;
+  launchMatch();
+};
+
+$('reset').onclick=()=>{
+  clearTimeout(timer);
+  if(window.MIRROR){
+    resetMatchStateOnly();
+    syncPanelsVisibility();
+    roster();
+    draw();return;
+  }
+  const keepMode=MODE;
+  resetMatchStateOnly();
+  MODE=keepMode;
+  if($('modeSel'))$('modeSel').value=MODE;
+  if(ONLINE&&window.HOSTING){
+    ensureRoomSlotsInitialized(+$('n').value);
+    updateRoomIndexStatus('lobby');
+  }
+  syncPanelsVisibility();
+  roster();
+  if(window.HOSTING){bcast();bcastDraft(null);bcastLobby()}
+  draw();
+};
+
+$('roll').onclick=()=>{if(window.MIRROR){if(S&&mine())sendCmd({t:'roll'});return}if(S&&!S.over&&!cp().ai&&mine()&&S.phase=='roll')doRoll()};
+const cp=()=>S.P[S.cur];
+function log(m){sfx(/🏆/.test(m)?'win':/🪤/.test(m)?'trap':/🐱|🎯|🕳/.test(m)?'catch':/🔑|🍰|🏠/.test(m)?'item':/💚|✨/.test(m)?'rescue':/melempar/.test(m)?'roll':'');if(/Stun|Pingsan|menangkap|Bangkit/.test(m))S.toast={t:m.replace(/<[^>]*>/g,''),u:Date.now()+2800};S.log.unshift(m);S.log=S.log.slice(0,40);$('log').innerHTML=S.log.slice(0,14).map(x=>'<div>'+x+'</div>').join('')}
+function doorAt(x,y){return S.doors.find(d=>d.x==x&&d.y==y)}
+function passable(p,x,y){const c=ch(x,y);if(c=='#')return false;if(c=='T')return(p.team=='R'||p.role=='Kitten')&&!(S.patch&&S.patch.has(x+','+y))&&!(p.team=='F'&&tlocked(x,y));
+ if(c=='R')return p.team=='R'&&(p.cake||cakeOpen());if(c=='F')return false;
+ const d=doorAt(x,y);if(d&&!d.o)return p.team=='R'&&p.key;return true}
+function legal(p){if(p.team=='F'&&tlocked(p.x,p.y))return[];const a=DIRS.map(([a,b])=>({x:p.x+a,y:p.y+b})).filter(m=>passable(p,m.x,m.y));
+ const b=a.filter(m=>!(S.last&&m.x==S.last.x&&m.y==S.last.y));return b.length?b:a}
+function endTurn(){const c0=S.P[S.cur];if(c0&&c0.seal){const d=rnd(6);log('🔏 '+c0.name+' lempar dadu lepas segel: '+d);if(d>=5){c0.seal=false;log('🔏 Segel '+c0.name+' lepas')}}if(S.ret!=null){S.cur=S.ret;S.ret=null;S.posTurn=0}S.P.forEach(q=>{if(q.cargo)q.cargo=[]});let g=0;do{S.cur=(S.cur+1)%S.P.length;if(S.cur==0&&S.started)S.round++;S.started=1;g++}while(!startTurn());drive()}
+function startTurn(){
+  const p=cp();
+  S.last=null;S.bonus=false;S.bonusUsed=false;S.cut=false;S.steps=0;S.phase='roll';
+  bsync();
+  if(p.sb&&!S.posTurn){
+    if(p.ai){if(soulStay(p)){soulStart(p,p.sb);return true}soulBack(p)}
+    else{S.phase='soul';S.first=false;S.view=S.cur;return true}
+  }
+  if(p.ctl&&!S.posTurn)return false;
+  if(p.done)return false;
+  S.first=true;S.used=false;S.view=S.cur;S.ask=null;S.sn=0;S.kn=0;p.xu=p.buff==2?1:0;S.gl=0;p.hits={};
+  if(p.role=='Glutony'&&p.gs){p.gt=(p.gt||0)+1;if(p.gt%2==0){const d=rnd(6);log('🐸 '+p.name+' lempar dadu reaksi: '+d);if(d<=3)spit(p)}}
+  S.pick=null;if(p.role=='Rangers'&&p.ar<3)p.ar++;if(p.cd>0)p.cd--;if(p.cd2>0)p.cd2--;
+  if(p.pg){
+    if(((p.role=='Survivor'&&!p.seal)||p.team=='F')&&rnd(6)>=(p.buff==3?4:5)){p.pg=false;log('💪 '+p.name+' bangkit (Courage)!')}
+    else{log(p.name+' Pingsan, giliran dilewati.');return false}
+  }
+  if(p.stun>0){p.stun--;log(p.name+' terkena Stun, giliran dilewati.');return false}
+  if(p.imm>0)p.imm--;
+  if(p.inb&&!cakeOpen()){p.inb=false;log('🏠 Markas tertutup: '+p.name+' harus keluar lagi.')}
+  if(p.inb){
+    if(p.ai){
+      const want=rescueGood(p)||moreCake(p)||(S.round<=2&&S.delivered<S.need);
+      if(want&&(baseSafe()||(p.pre=rnd(6))>=4)){
+        p.inb=false;
+        log('🏠 '+p.name+' keluar dari Markas.');
+      }else{
+        p.pre=0;
+        if(p.role=='Engineer'){const a=acts(p)[0];if(a)a.run()}
+        log('🏠 '+p.name+' bertahan di Markas.');
+        return false;
+      }
+    }else{
+      S.phase='base';
+      return true;
+    }
+  }
+  if(p.team=='F')capture(p);
+  return !S.over;
+}
+function capture(f){S.P.forEach(r=>{if(r.team=='R'&&(!r.pg||r.sb)&&!r.done&&!r.inb&&r.x==f.x&&r.y==f.y){if(r.sb){const q=r.sb;r.sb=null;q.pg=true;q.ctl=null;q.ai=q.ai0;log('🐱 '+f.name+' menangkap tubuh '+r.name+'! Roh terputus.');return}if(r.role=='Knight'&&r.sh!=S.round){r.sh=S.round;if(rnd(6)<=3){log('🛡 '+r.name+' menangkis '+f.name+' (Shield)!');return}}if(r.role=='Wrestler'&&(r.dk||{})[f.id]!=S.round){duel(r,f);return}if(evade(r,f))return;r.pg=true;log('🐱 '+f.name+' menangkap '+r.name+'!')}});win()}
+function flee(r,f,n=3){for(let i=0;i<n;i++){const m=DIRS.map(([a,b])=>({x:r.x+a,y:r.y+b})).filter(m=>passable(r,m.x,m.y)&&!(m.x==f.x&&m.y==f.y)).sort((a,b)=>(Math.abs(b.x-f.x)+Math.abs(b.y-f.y))-(Math.abs(a.x-f.x)+Math.abs(a.y-f.y)));if(m[0]){r.x=m[0].x;r.y=m[0].y}}}
+function los(p,n){const o=[];for(const[a,b]of DIRS)for(let i=1;i<=n;i++){const x=p.x+a*i,y=p.y+b*i,d=doorAt(x,y);if(ch(x,y)=='#'||d&&!d.o||p.team=='F'&&ch(x,y)=='T')break;S.P.forEach(q=>{if(q!==p&&!q.done&&q.x==x&&q.y==y)o.push(q)})}return o}
+function acts(p){if(p.pg||p.stun>0||(p.inb&&p.role!='Engineer')||p.seal)return[];const o=[],R=p.role,P=(w,l,run)=>o.push({w:R=='Engineer'&&w=='a'?'k':w,label:l,run,tp:/Teleport/.test(l)}),E=t=>t.team=='R'&&!t.pg&&!t.inb,L=n=>los(p,n);
+ if(R=='Cowboy'&&!S.used)L(4).filter(E).forEach(t=>P('k','🤠 Lasso '+t.name,()=>{S.used=true;const d=rnd(6);if(d<=3&&!evade(t,p)){log('🤠 Lasso menarik '+t.name+' ('+d+')');t.x=p.x;t.y=p.y;capture(p)}else log('🤠 Lasso gagal ('+d+')')}));
+ if(R=='Wrestler')reach(p,p.buff==1?1:0,false).filter(f=>f.team=='F'&&(p.dk||{})[f.id]!=S.round).forEach(f=>P('k','🤼 Duel '+f.name,()=>duel(p,f)));
+ if(R=='Sheriff'&&!S.used&&S.P.some(q=>q.team=='R'&&q.pg))L(4+(p.buff==1)).filter(t=>t.team=='F').forEach(t=>P('k','🔫 Tembak '+t.name,()=>{if(p.xu>0)p.xu--;else S.used=true;const d=ab(p,x=>x<=3);if(d<=3){inflict(t,p,2);log('🔫 '+t.name+' kena Super Stun ('+d+')')}else log('🔫 Meleset ('+d+')')}));
+ if(R=='Engineer'&&!S.used){if(p.ai){const t=engTrap(p);if(t)P('a','🔧 Matikan jebakan',()=>{if(p.xu>0)p.xu--;else S.used=true;S.off.push(t[0]+','+t[1]);while(S.off.length>1+(p.buff==2))S.off.shift();log('🔧 '+p.name+' menonaktifkan jebakan di kolom '+t[0]+', baris '+t[1])})}else P('a','🔧 Pilih jebakan (klik di peta)',()=>{S.pick='trap'})}
+ if(R=='Sniper'&&!S.used)L(24).filter(E).forEach(t=>P('a','🎯 Tembak '+t.name,()=>{let d=rnd(6);if(d<5&&p.hh){p.hh=false;const d2=rnd(6);log('🎯 Happy Hunting: reroll '+d+' → '+d2);d=d2}if(d>=5&&!evade(t,p)){p.hh=true;t.pg=true;log('🎯 '+t.name+' Pingsan! ('+d+')');if(S.sn){S.used=true;S.first=false;endTurn()}else S.sn=1}else{log('🎯 Meleset ('+d+'), jalan 2 langkah');S.used=true;S.first=false;S.steps=2;S.roll=2;S.phase='move';S.last=null;S.bonusUsed=true}}));
+ if(R=='Hypnotist'&&p.cd==0){const T=reach(p,10,false).filter(E);if(T.length)P('a','🌀 Hipnotis ('+T.length+' target)',()=>{p.cd=4;const bad=T.filter(t=>rr(t)<=3&&!evade(t,p,1));if(!bad.length)return log('Hipnotis: tidak ada target gagal.');log('Hipnotis: '+bad.length+' target gagal');if(bad.length==1||p.ai)pickCtl(p,bad[0]);else{S.cpick={by:p,list:bad};S.phase='cpick'}})}
+ if(R=='Hookmaster'&&p.cd==0){const g={};L(6).filter(E).forEach(t=>(g[Math.sign(t.x-p.x)+','+Math.sign(t.y-p.y)]??=[]).push(t));Object.values(g).forEach(T=>P('e','🪝 Kait '+T.map(t=>t.name),()=>{p.cd=3;const r=T.map(t=>[rr(t),t]).filter(a=>a[0]<=4&&!evade(a[1],p,1)).sort((a,b)=>a[0]-b[0]);log('🪝 Hook: '+r.length+' gagal');if(r[0])pull(r[0][1],p,rnd(6))}))}
+ if(R=='Whisperer'&&p.cd==0){const T=reach(p,6+(p.buff==1?2:0),true).filter(t=>t.team=='F');if(T.length)P('k','🗣 Whisper ('+T.length+' Feline)',()=>{p.cd=4;const bad=T.filter(t=>rnd(6)<=4),d=rnd(6);log('🗣 Whisper: '+bad.length+' gagal, digerakkan '+d);if(!bad.length)return;if(p.ai)bad.forEach(t=>pull(t,p,d,1));else{S.grp={list:bad,n:d,sp:S.phase};S.phase='grp'}})}
+ if(R=='Knight'&&!S.kn&&L(3).every(t=>!E(t))){reach(p,1+(p.buff==1),false).filter(t=>t.team=='F').forEach(t=>P('k','⚔ Sword '+t.name,()=>{S.kn=1;const d=ab(p,x=>x<=3);if(d<=3){inflict(t,p,2);log('⚔ '+t.name+' Super Stun ('+d+')')}else log('⚔ Sword meleset ('+d+')')}));L(5+(p.buff==5?1:0)).filter(t=>t.team=='F').forEach(t=>P('k','🏹 Bow '+t.name,()=>{S.kn=1;const d=ab(p,x=>x>=5);if(d>=5){inflict(t,p,1);log('🏹 '+t.name+' Stun ('+d+')')}else log('🏹 Bow meleset ('+d+')')}))}
+ if(R=='Blackhole'&&p.cd==0){if(p.ai){const D=dmap(p,5,false);let b=null,bn=0;for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(D[y][x]<=5){const n=S.P.filter(t=>E(t)&&Math.abs(t.x-x)+Math.abs(t.y-y)<=1).length;if(n>bn){bn=n;b=[x,y]}}if(b)P('e','🕳 Devour',()=>devour(p,b[0],b[1]))}else P('e','🕳 Devour: pilih kotak (klik peta)',()=>{S.pick='bh'})}
+ if(R=='Teleporter'&&p.cd==0&&p.ai&&!S.portal){const pr=aiPortal(p);if(pr)P('e','🌀 Portal',()=>{S.portal={by:p,c:pr};p.cd=5-(p.buff==4?1:0);log('🌀 '+p.name+' memasang Portal.')})}
+ if(R=='Rangers'&&p.ar>0){p.hits=p.hits||{};L(6).filter(E).forEach(t=>{P('a','🏹 Panah → '+t.name+' (sisa '+p.ar+', kena '+(p.hits[t.id]||0)+'x)',()=>shoot(p,t,1));if(p.ar>1)P('a','🏹 Semua panah → '+t.name,()=>shoot(p,t,p.ar))})}
+ if(R=='Teleporter'&&p.cd==0&&!p.ai)P('e','🌀 Buat Portal (klik peta)',()=>{S.pick='pt1'});
+ if(p.team=='R'&&S.portal){const i=S.portal.c.findIndex(c=>c[0]==p.x&&c[1]==p.y);if(i>=0&&(!p.ai||tpGood(p,S.portal.c[1-i])))P('k','🌀 Teleport',()=>{const c=S.portal.c[1-i];p.x=c[0];p.y=c[1];(p.cargo||[]).forEach(g=>{g.x=c[0];g.y=c[1]});S.portal.by.cd=5-(S.portal.by.buff==4?1:0);S.portal=null;pickup(p);log('🌀 '+p.name+' berteleportasi.')})}
+ if(R=='Hacker'&&!S.used&&!atBase(p)&&!p.ai)P('a','💻 Retas (klik peta)',()=>{S.pick='hack'});
+ if(R=='Hacker'&&!S.used&&!atBase(p)&&p.ai&&hkAI(p)){const fin=()=>{if(p.xu>0)p.xu--;else{S.used=true;S.first=false;endTurn()}};
+  if(ch(p.x,p.y)=='T'&&!tlocked(p.x,p.y))P('a','💻 Retas Terowongan ('+p.x+','+p.y+')',()=>{const r=ab(p,x=>x<=3);if(r<=3){(S.tl=S.tl||[]).push({s:tcomp(p.x,p.y),r:S.round+3});log('💻 Terowongan dikunci untuk Feline 3 ronde (dadu '+r+')')}else log('💻 Retas Terowongan gagal, dadu '+r);fin()});
+  S.doors.filter(d=>!d.o).forEach(d=>P('a','💻 Retas Pintu ('+d.x+','+d.y+')',()=>{const r=ab(p,x=>x>=(p.buff==3?4:6));if(r>=(p.buff==3?4:6)){d.o=true;log('💻 '+p.name+' membuka Pintu ('+d.x+','+d.y+'), dadu '+r)}else log('💻 Retas Pintu gagal, dadu '+r);fin()}));
+  for(const[a,b]of DIRS)for(let i=1;;i++){const x=p.x+a*i,y=p.y+b*i;if(ch(x,y)=='#')break;if(ch(x,y)=='T'&&!tlocked(x,y))P('a','💻 Retas Terowongan ('+x+','+y+')',()=>{const r=ab(p,x=>x<=3);if(r<=3){(S.tl=S.tl||[]).push({s:tcomp(x,y),r:S.round+3});log('💻 Terowongan dikunci untuk Feline 3 ronde (dadu '+r+')')}else log('💻 Retas Terowongan gagal, dadu '+r);fin()});if(TR.some(t=>t[0]==x&&t[1]==y)&&!S.hk.some(h=>h.k==x+','+y&&S.round<h.r))P('a','💻 Retas Jebakan ('+x+','+y+')',()=>{const r=ab(p,x=>x<=(p.buff==3?4:3));if(r<=(p.buff==3?4:3)){S.hk.push({k:x+','+y,r:S.round+4});log('💻 Jebakan ('+x+','+y+') mati untuk Rodent, aktif untuk Feline 4 ronde (dadu '+r+')')}else log('💻 Retas Jebakan gagal, dadu '+r);fin()})}}
+ if(R=='Rider'){p.cargo=p.cargo||[];const cap=1+(p.buff==2);if(p.cargo.length<cap)S.P.filter(q=>q!==p&&q.team=='R'&&!q.inb&&!q.done&&q.x==p.x&&q.y==p.y&&!p.cargo.includes(q)).forEach(q=>P('k','🚗 Bawa '+q.name,()=>{p.cargo.push(q);log('🚗 '+p.name+' membawa '+q.name)}));if(!p.ai)p.cargo.forEach(q=>P('k','🚗 Turunkan '+q.name,()=>{p.cargo=p.cargo.filter(c=>c!==q);log('🚗 '+q.name+' turun')}))}
+ if(R=='Arbiter'&&p.cd==0)reach(p,6,false).filter(t=>E(t)&&!t.seal).forEach(t=>P('a','🔏 Segel '+t.name,()=>{t.seal=true;p.cd=5;log('🔏 '+p.name+' menyegel kemampuan '+t.name)}));
+ if(R=='Maid'&&p.cd==0){const seen=[];for(const[a,b]of DIRS){const x=p.x+a,y=p.y+b;if(ch(x,y)!='T'||tlocked(x,y)||seen.some(s=>s.has(x+','+y)))continue;const comp=tcomp(x,y);seen.push(comp);const ins=S.P.filter(q=>!q.done&&!q.inb&&comp.has(q.x+','+q.y));
+  if(ins.length)P('k','🧹 Vacuum ('+ins.length+')',()=>{p.cd=4;ins.forEach(q=>{const d=rr(q);if(d<=3&&!(q.team=='R'&&evade(q,p,1))){q.x=p.x;q.y=p.y;log('🧹 '+q.name+' tersedot ('+d+')')}else log('🧹 '+q.name+' lolos ('+d+')')});S.steps=0;S.cut=true;capture(p);after(p)});
+  else if(!p.ai||S.P.some(r=>r.team=='R'&&!r.pg&&!r.inb&&!r.done&&Math.abs(r.x-x)+Math.abs(r.y-y)<=10))P('k','🧹 Tutup terowongan ('+x+','+y+')',()=>{S.patch=comp;p.cd=4;S.steps=0;S.cut=true;log('🧹 '+p.name+' menutup terowongan');after(p)})}}
+ if(R=='Cleric'&&p.cd==0){const T=L(4+(p.buff==1?1:0)).filter(t=>t.team=='R'&&(t.pg||t.stun>0));if(T.length){const heal=t=>{t.pg=false;t.stun=0};if(p.buff==6)P('k','✨ Bangkitkan semua ('+T.length+')',()=>{T.forEach(heal);p.cd=2;log('✨ '+p.name+' membangkitkan '+T.length+' Rodent')});else T.forEach(t=>P('k','✨ Bangkitkan '+t.name,()=>{heal(t);p.cd=2;log('✨ '+p.name+' membangkitkan '+t.name)}))}}
+ if(R=='Warper')S.P.filter(q=>q.team=='R'&&q.pg&&!q.done&&!q.sb&&q.x==p.x&&q.y==p.y).forEach(q=>{if(p.ai){const b=warpCell(p);if(b)P('k','🌌 Pindahkan '+q.name,()=>{q.x=b[0];q.y=b[1];log('🌌 '+p.name+' memindahkan '+q.name)})}else P('k','🌌 Pindahkan '+q.name,()=>{S.wp=q;S.pick='wp'})});
+ if(R=='Sentinel'){if(p.cd==0&&(!p.ai||recallGood(p)))P('a','📣 Recall',()=>{p.x=FB[0];p.y=FB[1];p.cd=5;log('📣 '+p.name+' kembali ke Markas Feline.')})}
+ if(R=='Sweetheart'){if(!p.pt&&p.cd==0)reach(p,5+(p.buff==1),true).filter(q=>q.team=='R'&&!q.done).forEach(q=>P('a','💞 Pilih '+q.name+' jadi Partner',()=>{p.pt=q;log('💞 '+p.name+' memilih '+q.name+' sebagai Partner.')}));
+  if(p.pt&&!p.ai)P('a','💔 Putus dari '+p.pt.name,()=>{const q=p.pt;p.pt=null;p.cd=6;[p,q].forEach(x=>{if(x.bs){x.buff=0;x.bs=0}});log('💔 '+p.name+' putus dari Partner.')});
+  if(p.pt&&(!p.pt.seal||p.buff==8)){const q=p.pt,v=Object.assign({},p,{role:q.role,cd:q.cd,buff:q.buff,pg:false,stun:0,seal:false});acts(v).forEach(a=>o.push({w:a.w,tp:a.tp,label:'💞 '+a.label,run:()=>{a.run();q.cd=v.cd;q.xu=v.xu}}))}}
+ if(R=='Soulmancer'&&p.cd==0&&!p.sb)S.P.filter(q=>q.team=='R'&&q.pg&&!q.done&&!q.sw&&q!==p&&!q.sb).forEach(q=>{if(!p.ai||fdist()[q.y][q.x]>=5)P('a','👻 Rasuki '+q.name,()=>{p.pg=true;p.sb=q;q.ai0=q.ai;q.ai=p.ai;soulStart(p,q)})});
+ if(p.ctl&&(!p.ai||fdist()[p.ctl.y][p.ctl.x]<=8))P('e','👻 Kembali ke tubuh',()=>{soulBack(p.ctl);endTurn()});
+ if(R=='Glutony'&&!p.gs&&!S.gl)S.P.filter(t=>t.team=='R'&&t.pg&&!t.done&&t.x==p.x&&t.y==p.y).forEach(t=>P('k','🐸 Telan '+t.name,()=>{S.gl=1;swallow(p,t)}));
+ return o.filter(a=>a.w=='k'||a.w=='a'&&S.first&&S.phase=='roll'||a.w=='e'&&S.phase=='end')}
+ function runAb(a){
+  if(!a||typeof a.run!=='function')return;
+  const q=cp(),c=q?q.cd:0,prevCur=S?S.cur:-1,prevPhase=S?S.phase:'';
+  a.run();
+  if(!S||S.over)return;
+  if(q&&q.buff==4&&q.cd>c&&q.cd>1&&q.role!='Teleporter')q.cd--;
+  win();
+  const m=S.P[S.cur];
+  if(m){
+    if(m.pg||m.stun>0||m.inb){
+      S.steps=0;
+      return endTurn();
+    }
+    if(S.phase=='move'&&S.steps>0&&!legal(m).length){
+      S.steps=0;
+      return endTurn();
+    }
+  }
+  if(S.cur===prevCur&&S.phase===prevPhase)drive();
+}
+function xfers(p){const o=[];S.P.forEach(q=>{if(q!==p&&q.team=='R'&&!q.pg&&!q.inb&&q.x==p.x&&q.y==p.y)['cake','key'].forEach(i=>{if(p[i]&&!q[i])o.push({f:p,t:q,i});if(q[i]&&!p[i])o.push({f:q,t:p,i})})});return o}
+function doX(x){x.f[x.i]=false;x.t[x.i]=true;(x.i=='cake'?S.cakes:S.keys).forEach(c=>{if(c.o===x.f)c.o=x.t});if(x.i=='cake'&&!x.t.buff&&MODE!='fast')offerBuff(x.t);log('🔁 '+x.f.name+' → '+x.t.name+': '+(x.i=='cake'?'Kue':'Kunci'));S.ask=null;draw();ui()}
+function reqX(x){const q=x.f===cp()?x.t:x.f;if(q.ai||ONLINE)return doX(x);S.ask=x;ui()}
+function evade(r,f,go){const g=S.P.find(q=>q.role=='Guardian'&&q.team=='R'&&!q.seal&&!q.pg&&!q.inb&&!q.done&&q.stun==0&&(q.sr!=S.round||q.shn<(q.buff==2?2:1))&&(q.x==r.x||q.y==r.y)&&Math.abs(q.x-r.x)+Math.abs(q.y-r.y)<=1+(q.buff==1));if(g){if(g.sr!=S.round){g.sr=S.round;g.shn=0}g.shn++;if(rnd(6)<=(g.buff==3?4:3)){log('🛡 '+g.name+' melindungi '+r.name+' dari '+f.name+'!');return true}log('🛡 Shield Area '+g.name+' gagal.')}if(!go&&r.role=='Thief'&&!r.seal&&ab(r,x=>x<=(r.buff==3?4:3))<=(r.buff==3?4:3)){log('💨 '+r.name+' menghindar dari '+f.name+'! Bergerak bebas 3 kotak.');(S.pend=S.pend||[]).push({t:r,by:r,n:3,o:{flee:f}});return true}return false}
+function dmap(p,n,tun){const D=Array.from({length:N},()=>Array(N).fill(1e9)),q=[[p.x,p.y]];D[p.y][p.x]=0;for(let i=0;i<q.length;i++){const[x,y]=q[i];if(D[y][x]>=n)continue;for(const[a,b]of DIRS){const X=x+a,Y=y+b,c=ch(X,Y),d=doorAt(X,Y);if(c=='#'||D[Y][X]<1e9||d&&!d.o||!tun&&c=='T')continue;D[Y][X]=D[y][x]+1;q.push([X,Y])}}return D}
+function reach(p,n,tun){const D=dmap(p,n,tun);return S.P.filter(t=>t!==p&&!t.inb&&D[t.y][t.x]<=n)}
+function pull(t,f,n,aw){const D=bfs([[f.x,f.y]],t),s=aw?-1:1;for(let i=0;i<n;i++){if(!aw&&t.x==f.x&&t.y==f.y)break;const m=DIRS.map(([a,b])=>({x:t.x+a,y:t.y+b})).filter(m=>passable(t,m.x,m.y)&&D[m.y][m.x]<1e9).sort((a,b)=>s*(D[a.y][a.x]-D[b.y][b.x]))[0];if(!m||s*(D[m.y][m.x]-D[t.y][t.x])>=0)break;t.x=m.x;t.y=m.y}
+ log('➡ '+t.name+(aw?' terdorong menjauhi ':' ditarik ke arah ')+f.name);if(!aw&&t.x==f.x&&t.y==f.y)capture(f)}
+function devour(p,x,y){p.cd=5;const c=[[x,y],[x+1,y],[x-1,y],[x,y+1],[x,y-1]];S.P.forEach(t=>{if(t!==p&&!t.inb&&c.some(a=>a[0]==t.x&&a[1]==t.y)){const d=rr(t);if(d<=3&&!(t.team=='R'&&evade(t,p,1))){t.x=p.x;t.y=p.y;log('🕳 '+t.name+' tersedot ('+d+')')}else log('🕳 '+t.name+' selamat ('+d+')')}});capture(p);S.pick=null}
+function cell(e){const r=cv.getBoundingClientRect();return[Math.floor((e.clientX-r.left)/r.width*N),Math.floor((e.clientY-r.top)/r.height*N)]}
+function pickClick(e){const[x,y]=cell(e),p=cp();
+ if(S.pick=='trap'){if(!TR.some(t=>t[0]==x&&t[1]==y))return log('Klik salah satu jebakan (kotak bergaris merah).');if(S.off.includes(x+','+y))return log('Jebakan itu sudah nonaktif.');S.off.push(x+','+y);while(S.off.length>1+(p.buff==2))S.off.shift();if(p.xu>0)p.xu--;else S.used=true;S.pick=null;log('🔧 '+p.name+' menonaktifkan jebakan di kolom '+x+', baris '+y)}
+ else if(S.pick=='pt1'||S.pick=='pt2')ptClick(x,y,p);
+ else if(S.pick=='alarm'){if(!alarmOK(x,y))return log('Alarm: pilih kotak kosong (area merah), ≥4 kotak jalur dari semua Rodent Aktif.');S.alarm={x,y};p.cd2=4;S.pick=null;log('🚨 '+p.name+' memasang Alarm.')}
+ else if(S.pick=='wp'){const D=dmap(p,10,false);if(!(D[y][x]<=10&&D[y][x]>0&&emptyCell(x,y)))return log('Pilih kotak kosong (area ungu), ≤10 kotak jalur.');S.wp.x=x;S.wp.y=y;log('🌌 '+p.name+' memindahkan '+S.wp.name+'.');S.wp=null;S.pick=null}
+ else if(S.pick=='hack'){if(!hackAt(p,x,y))return log('Klik Pintu terkunci atau jebakan yang disorot hijau.')}
+ else if(S.pick=='bh'){if(!(dmap(p,5,false)[y]?.[x]<=5))return log('Di luar jangkauan jalur 5 kotak.');devour(p,x,y)}
+ win();ui()}
+function drawTraps(){TR.forEach(([x,y])=>{const off=S&&S.off.includes(x+','+y),a=S&&S.pick=='trap';ctx.globalAlpha=(off||(S&&S.tcd&&S.tcd[x+','+y]>S.round))?.35:1;ctx.fillText('🪤',x*CS+CS/2,y*CS+CS/2+1);ctx.globalAlpha=1;
+ ctx.lineWidth=off?3:2;ctx.strokeStyle=off?'#2a9d8f':(S&&S.hk.some(h=>h.k==x+','+y&&S.round<h.r)?'#9b5de5':(a?'#ffd400':'#d62828'));ctx.setLineDash(off?[4,3]:[]);ctx.strokeRect(x*CS+2,y*CS+2,CS-4,CS-4);ctx.setLineDash([]);ctx.lineWidth=1;
+ if(off){ctx.font='12px sans-serif';ctx.fillText('✖',x*CS+CS-7,y*CS+8);ctx.font='19px sans-serif'}});
+ ctx.fillText('🏠',RB[0]*CS+CS/2,RB[1]*CS+CS/2+1);ctx.fillText('🐾',FB[0]*CS+CS/2,FB[1]*CS+CS/2+1);
+ ptDraw();if(S&&S.patch)S.patch.forEach(k=>{const[x,y]=k.split(',').map(Number);ctx.fillStyle='#4a4a4a';ctx.fillRect(x*CS,y*CS,CS,CS);ctx.fillStyle='#fff';ctx.font='12px sans-serif';ctx.fillText('✖',x*CS+CS/2,y*CS+CS/2);ctx.font='19px sans-serif'});
+ if(S&&S.tl)S.tl.forEach(t=>{if(S.round<t.r)t.s.forEach(k=>{const[x,y]=k.split(',').map(Number);ctx.fillStyle='rgba(30,120,255,.5)';ctx.fillRect(x*CS,y*CS,CS,CS)})});
+ if(S&&S.alarm)ctx.fillText('🚨',S.alarm.x*CS+CS/2,S.alarm.y*CS+CS/2+1);
+ if(S&&S.portal)S.portal.c.forEach(([x,y])=>ctx.fillText('🌀',x*CS+CS/2,y*CS+CS/2+1));
+ if(S&&S.over){ctx.fillStyle='rgba(0,0,0,.65)';ctx.fillRect(0,290,700,120);ctx.fillStyle='#fff';ctx.font='bold 30px sans-serif';ctx.fillText('🏆 '+S.over+' menang!',350,330);ctx.font='17px sans-serif';ctx.fillText('Total '+S.round+' ronde · Kue tersetor '+S.delivered+'/'+S.need,350,372);ctx.font='19px sans-serif'}
+ if(S&&S.toast&&Date.now()<S.toast.u){ctx.fillStyle='rgba(0,0,0,.78)';ctx.fillRect(40,6,620,32);ctx.fillStyle='#fff';ctx.font='bold 14px sans-serif';ctx.fillText(S.toast.t,350,22);ctx.font='19px sans-serif'}
+ if(S&&S.pick=='bh'&&S.cur>=0){const D=dmap(cp(),5,false);ctx.fillStyle='rgba(120,0,180,.25)';for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(D[y][x]<=5)ctx.fillRect(x*CS,y*CS,CS,CS)}}
+function fdist(){const F=S.P.filter(f=>f.team=='F'),k=F.map(f=>f.x+','+f.y+f.role).join('|')+(S.patch?S.patch.size:0)+S.doors.map(d=>d.o?1:0).join('');if(S._fk===k&&S._fd)return S._fd;S._fk=k;return S._fd=fdist0(F)}
+function fdist0(F){return F.length?bfs(F.map(f=>[f.x,f.y]),F[0]):Array.from({length:N},()=>Array(N).fill(1e9))}
+function threatDist(){const F=S.P.filter(f=>f.team=='F'&&!f.pg&&!f.done&&(f.stun||0)<=0&&!(tlocked(f.x,f.y)&&ch(f.x,f.y)=='T'));const k='th|'+F.map(f=>f.x+','+f.y+f.role).join('|')+(S.patch?S.patch.size:0)+S.doors.map(d=>d.o?1:0).join('');if(S._thk===k&&S._thd)return S._thd;S._thk=k;return S._thd=fdist0(F)}
+function startCtl(by,t,n){S.ctl={t,by,ss:S.steps,sl:S.last,sp:S.phase,sb:S.bonus,sc:S.cut};S.steps=n;S.last=null;S.phase='ctl';log('🎮 '+by.name+' mengendalikan '+t.name+' sejauh '+n+' langkah');drive()}
+function endCtl(){const c=S.ctl;S.ctl=null;S.steps=c.ss;S.last=c.sl;S.phase=c.sp;S.bonus=c.sb;S.cut=c.sc;log('🎮 Kendali '+c.t.name+' selesai.');if(c.al&&S.alq&&S.alq.length)return alarmNext();if(S.pend&&S.pend.length)return procPend();if(S.phase=='move')return after(S.P[S.cur]);drive()}
+function pickCtl(by,t){S.cpick=null;S.phase='roll';startCtl(by,t,rnd(6))}
+function gdir(a,b){const g=S.grp;g.list.forEach(f=>{const x=f.x+a,y=f.y+b;if(passable(f,x,y)){f.x=x;f.y=y}});g.n--;if(g.n<=0){S.grp=null;S.phase=g.sp;log('🗣 Pergerakan Feline selesai.')}ui()}
+function statusH(){return S.P.map(q=>{const s=[];if(q.inb)s.push('🏠 di Markas');if(q.pg)s.push('💤 PINGSAN (tunggu diselamatkan'+(q.role=='Survivor'?', bisa bangkit sendiri':'')+')');if(q.stun>0)s.push('⚡ '+(q.stun>1?'Super Stun':'Stun')+' (lewati '+q.stun+' giliran)');if(q.ctl)s.push('👻 dirasuki '+q.ctl.name);if(q.sb)s.push('👻 roh pergi ('+q.sb.name+')');if(q.buff)s.push('🍰 Blessing aktif');if(q.pt)s.push('💞 Partner: '+q.pt.name);if(q.seal)s.push('🔏 kemampuan disegel');if(q.cd>0)s.push('⏳ CD '+q.cd);if(q.cd2>0)s.push('⏳ Alarm CD '+q.cd2);return s.length?'<div><b style="color:'+q.col+'">'+q.name+'</b>: '+colS(s.join(' · '))+'</div>':''}).join('')||'<small>Semua pemain normal.</small>'}
+const BUFFS={Thief:[3],Survivor:[3],Wrestler:[1,3,5],Sheriff:[1,2,3,5],Engineer:[2],Teleporter:[1,4],Cleric:[1,2,4],Whisperer:[1,4],Knight:[1,3,5],Guardian:[1,2,3],Hacker:[2,3],Rider:[2],Soulmancer:[4],Sweetheart:[1,4]};
+const BN=['+1 jarak kemampuan','+1 jumlah (penggunaan/target kemampuan berangka "1")','dadu kemampuan lebih mudah','CD −1 giliran','upgrade status (Stun→Super Stun→Pingsan)'],AIB={Thief:3,Survivor:3,Cleric:2,Wrestler:3,Sheriff:5,Knight:3,Whisperer:4,Guardian:3,Hacker:3,Teleporter:4,Engineer:2};
+function cakeOpen(){return S.delivered>=1||S.P.some(q=>q.team=='R'&&q.cake&&!q.pg)}
+function offerBuff(q){return}
+function setBuff(n){const q=S.bpick;if(!q)return;q.buff=n;S.bpick=null;log('🍰 '+q.name+' memilih Buff Kue: '+BN[n-1]);ui()}
+function inflict(t,p,lv){if(p.buff==5)lv++;if(lv>=3){t.pg=true;log('💥 '+t.name+' Pingsan!')}else t.stun=Math.max(t.stun,lv);if(t.gs)spit(t,p)}
+function uniq(){['R','F'].forEach(t=>{const s=[...document.querySelectorAll('.rl[data-t="'+t+'"]')],v=s.map(x=>x.value).filter(x=>x!='—');s.forEach(x=>[...x.options].forEach(o=>o.disabled=o.value!='—'&&o.value!=x.value&&v.includes(o.value)))})}
+function swallow(g,t){g.gs=t;g.gt=0;t.done=true;t.sw=true;if(t.cake){S.cakes.filter(c=>c.o===t).forEach(c=>{c.t=false;c.x=t.x;c.y=t.y});t.cake=false}if(t.key){S.keys.filter(k=>k.o===t).forEach(k=>{k.t=false;k.x=t.x;k.y=t.y});t.key=false}log('🐸 '+g.name+' menelan '+t.name+'!')}
+function spit(g,at){const t=g.gs;if(!t)return;g.gs=null;t.done=false;t.sw=false;t.pg=false;const D=dmap(g,3,false),c=[];for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(D[y][x]<=3&&D[y][x]>0)c.push([x,y,D[y][x]]);c.sort((a,b)=>b[2]-a[2]||(at?Math.abs(a[0]-at.x)+Math.abs(a[1]-at.y)-Math.abs(b[0]-at.x)-Math.abs(b[1]-at.y):0));const m=c[0]||[g.x,g.y];t.x=m[0];t.y=m[1];log('🐸 '+g.name+' memuntahkan '+t.name+' (bangun!)')}
+function ptClick(x,y,p){if(S.pick=='pt1'){if(!(dmap(p,1,true)[y][x]==1&&okCell(x,y)))return log('Portal 1 harus di kotak kosong tepat di depanmu (bersebelahan).');S.pt1=[x,y];S.pick='pt2';log('🌀 Portal 1 dipasang. Klik kotak Portal 2 (≤10 kotak jalur dari Portal 1).')}else{const n=10+(p.buff==1),D=dmap({x:S.pt1[0],y:S.pt1[1]},n,true);if(!(D[y][x]<=n&&D[y][x]>0&&okCell(x,y)))return log('Portal 2 harus kosong dan ≤10 kotak jalur dari Portal 1.');S.portal={by:p,c:[S.pt1,[x,y]]};p.cd=5-(p.buff==4?1:0);S.pick=null;log('🌀 Portal 2 dipasang. Rodent pertama di kotak Portal bisa Teleport.')}}
+function ptDraw(){if(!S||S.cur<0)return;const k=S.pick,p=cp();if(!k)ovl(p);if(k=='alarm'){const Ds=S.P.filter(r=>r.team=='R'&&!r.pg&&!r.inb&&!r.done).map(r=>dmap(r,3,true));ctx.fillStyle='rgba(220,0,0,.3)';for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(alarmOK(x,y,Ds))ctx.fillRect(x*CS,y*CS,CS,CS)}if(k=='hack'){ctx.fillStyle='rgba(0,200,120,.45)';S.doors.filter(d=>!d.o).forEach(d=>ctx.fillRect(d.x*CS,d.y*CS,CS,CS));hackable(p).forEach(c=>ctx.fillRect(c[0]*CS,c[1]*CS,CS,CS));for(let yy=0;yy<N;yy++)for(let xx=0;xx<N;xx++)if(ch(xx,yy)=='T'&&!tlocked(xx,yy))ctx.fillRect(xx*CS,yy*CS,CS,CS)}if(k=='wp'){const D=dmap(p,10,false);ctx.fillStyle='rgba(120,0,180,.25)';for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(D[y][x]<=10&&D[y][x]>0&&emptyCell(x,y))ctx.fillRect(x*CS,y*CS,CS,CS)}
+ else if(k=='pt1'||k=='pt2'){const src=k=='pt1'?p:{x:S.pt1[0],y:S.pt1[1]},n=k=='pt1'?1:10+(p.buff==1),D=dmap(src,n,true);ctx.fillStyle='rgba(0,170,255,.38)';for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(D[y][x]<=n&&D[y][x]>0&&ch(x,y)!='R'&&ch(x,y)!='F'&&okCell(x,y))ctx.fillRect(x*CS,y*CS,CS,CS);if(k=='pt2')ctx.fillText('🌀',S.pt1[0]*CS+CS/2,S.pt1[1]*CS+CS/2+1)}}
+function pickup(p){S.keys.forEach(k=>{if(!k.t&&k.x==p.x&&k.y==p.y&&!p.key){k.t=true;k.o=p;p.key=true;log('🔑 '+p.name+' mengambil Kunci.')}});S.cakes.forEach(k=>{if(!k.t&&k.x==p.x&&k.y==p.y&&!p.cake){k.t=true;k.o=p;p.cake=true;log('🍰 '+p.name+' mengambil Kue.');if(!p.buff&&MODE!='fast')offerBuff(p)}});S.P.forEach(o=>{if(o!==p&&o.team=='R'&&o.pg&&!o.done&&o.x==p.x&&o.y==p.y){o.pg=false;log('💚 '+p.name+' menyelamatkan '+o.name)}})}
+function tpGood(p,c){
+  const FD=threatDist();
+  if(FD[c[1]][c[0]]<3)return false;
+  const availCakes=S.cakes.filter(k=>!k.t).map(k=>[k.x,k.y]);
+  if(!p.cake&&availCakes.length){
+    const DcFromP=bfs(availCakes,p)[p.y]?.[p.x]??1e9;
+    const DcFromC=bfs(availCakes,{x:c[0],y:c[1]})[c[1]]?.[c[0]]??1e9;
+    if(DcFromC<1e8&&(DcFromC<=2||DcFromC<DcFromP-1))return true;
+  }
+  for(const t of targetsOld2(p)){
+    if(!t.length)continue;
+    const D=bfs(t,p);
+    const D2=bfs(t,{x:c[0],y:c[1]});
+    if(D[p.y][p.x]<1e9||D2[c[1]][c[0]]<1e9)return D2[c[1]][c[0]]<D[p.y][p.x];
+  }
+  return false;
+}
+
+function nearestAdjOkCell(tx,ty,fromPt){
+  const cand=[];
+  DIRS.forEach(([a,b])=>{
+    const nx=tx+a,ny=ty+b;
+    if(okCell(nx,ny))cand.push([nx,ny]);
+  });
+  if(!cand.length)return null;
+  if(!fromPt)return cand[0];
+  const D=dmap(fromPt,12,true);
+  cand.sort((a,b)=>D[a[1]][a[0]]-D[b[1]][b[0]]);
+  return cand[0];
+}
+
+function aiPortal(p){
+  const n=10+(p.buff==1);
+  const A=dmap(p,1,true);
+  const FD=threatDist();
+  const safeP1=[];
+  for(let y=0;y<N;y++)for(let x=0;x<N;x++){
+    if(A[y][x]==1&&okCell(x,y)){
+      const tunnelBonus=ch(x,y)=='T'?2.5:0;
+      safeP1.push({x,y,safeScore:FD[y][x]+tunnelBonus});
+    }
+  }
+  if(!safeP1.length)return null;
+  safeP1.sort((a,b)=>b.safeScore-a.safeScore);
+  const p1=[safeP1[0].x,safeP1[0].y];
+  const B=dmap({x:p1[0],y:p1[1]},n,true);
+
+  const availCakes=S.cakes.filter(k=>!k.t).map(k=>[k.x,k.y]);
+  if(!p.cake&&availCakes.length){
+    const DcCake=bfs(availCakes,p);
+    let bestCakeP2=null,bestDist=1e9;
+    for(let y=0;y<N;y++)for(let x=0;x<N;x++){
+      if(B[y][x]>0&&B[y][x]<=n&&DcCake[y][x]<1e9&&okCell(x,y)&&FD[y][x]>=3){
+        if(DcCake[y][x]<bestDist){bestDist=DcCake[y][x];bestCakeP2=[x,y]}
+      }
+    }
+    if(bestCakeP2&&bestDist<DcCake[p.y][p.x]-1)return [p1,bestCakeP2];
+  }
+
+  const T=targetsOld2(p).find(s=>s.length&&bfs(s,p)[p.y][p.x]<1e9);
+  const Dc=T?bfs(T,p):null;
+  let p2=null;
+  if(Dc){
+    for(let y=0;y<N;y++)for(let x=0;x<N;x++){
+      if(B[y][x]>0&&B[y][x]<=n&&Dc[y][x]<1e9&&okCell(x,y)&&FD[y][x]>=3){
+        if(!p2||Dc[y][x]<Dc[p2[1]][p2[0]])p2=[x,y];
+      }
+    }
+  }
+  if(p2&&Dc&&Dc[p2[1]][p2[0]]<Dc[p1[1]][p1[0]]-2)return [p1,p2];
+
+  const downAllies=S.P.filter(r=>r.team=='R'&&r.pg&&!r.done&&!r.sw&&FD[r.y][r.x]>=5);
+  if(downAllies.length&&(ch(p.x,p.y)=='T'||ch(p1[0],p1[1])=='T'||FD[p.y][p.x]>=4)){
+    for(const r of downAllies){
+      const adj=nearestAdjOkCell(r.x,r.y,{x:p1[0],y:p1[1]});
+      if(adj&&B[adj[1]][adj[0]]>0&&B[adj[1]][adj[0]]<=n&&FD[adj[1]][adj[0]]>=4){
+        return [p1,adj];
+      }
+    }
+  }
+  return null;
+}
+
+function fTargetsOld(p){const R=S.P.filter(r=>r.team=='R'&&!r.pg&&!r.done&&!r.inb&&(p.role=='Kitten'||ch(r.x,r.y)!='T'));return[R.filter(r=>r.cake).map(r=>[r.x,r.y]),R.map(r=>[r.x,r.y])]}
+
+function knightActiveAllyNear(p,x,y){
+  if(p.role!='Knight'||p.seal)return false;
+  return S.P.some(q=>q!==p&&q.team=='R'&&!q.pg&&!q.inb&&!q.done&&(q.x==x||q.y==y)&&Math.abs(q.x-x)+Math.abs(q.y-y)<=3);
+}
+
+function getAllTunnelCells(){
+  const list=[];
+  for(let y=1;y<N-1;y++)for(let x=1;x<N-1;x++){
+    if(ch(x,y)=='T'&&!(S.patch&&S.patch.has(x+','+y)))list.push([x,y]);
+  }
+  return list;
+}
+
+function roamerTunnelSpots(p){
+  const FD=threatDist();
+  const tunnels=getAllTunnelCells();
+  if(!tunnels.length)return [[RB[0],RB[1]]];
+  const DFromP=dmap(p,14,true);
+  const ideal=[];
+  const fallback=[];
+  tunnels.forEach(([x,y])=>{
+    const dStep=DFromP[y]?.[x]??99;
+    const fSafe=FD[y]?.[x]??0;
+    const isCurrent=(x===p.x&&y===p.y);
+    if(!isCurrent&&dStep>=2&&dStep<=9&&fSafe>=3){
+      ideal.push({x,y,score:fSafe*1.5-Math.abs(dStep-5)*1.2});
+    }else if(!isCurrent&&fSafe>=2){
+      fallback.push({x,y,score:fSafe-dStep*0.4});
+    }
+  });
+  if(ideal.length){
+    ideal.sort((a,b)=>b.score-a.score);
+    return ideal.slice(0,6).map(o=>[o.x,o.y]);
+  }
+  if(fallback.length){
+    fallback.sort((a,b)=>b.score-a.score);
+    return fallback.slice(0,5).map(o=>[o.x,o.y]);
+  }
+  const safeCells=[];
+  for(let y=1;y<N-1;y++)for(let x=1;x<N-1;x++){
+    if((ch(x,y)=='.'||ch(x,y)=='T')&&(FD[y]?.[x]??0)>=5){
+      safeCells.push({x,y,score:FD[y][x]});
+    }
+  }
+  safeCells.sort((a,b)=>b.score-a.score);
+  return safeCells.length?safeCells.slice(0,6).map(o=>[o.x,o.y]):[[RB[0],RB[1]]];
+}
+
+function baseGuardSpots(){
+  const FD=threatDist(),spots=[];
+  for(let dy=-4;dy<=4;dy++)for(let dx=-4;dx<=4;dx++){
+    const dMan=Math.abs(dx)+Math.abs(dy);
+    if(dMan>=2&&dMan<=4){
+      const x=RB[0]+dx,y=RB[1]+dy;
+      if((ch(x,y)=='.'||ch(x,y)=='T'||ch(x,y)=='R')&&FD[y]?.[x]>=3)spots.push([x,y]);
+    }
+  }
+  spots.sort((a,b)=>(FD[b[1]][b[0]]-FD[a[1]][a[0]])||((Math.abs(a[0]-RB[0])+Math.abs(a[1]-RB[1]))-(Math.abs(b[0]-RB[0])+Math.abs(b[1]-RB[1]))));
+  return spots.length?spots.slice(0,8):[[RB[0],RB[1]]];
+}
+
+function escortSpotsForCarrier(carrier){
+  if(!carrier)return baseGuardSpots();
+  const FD=threatDist();
+  const DBase=bfs([[RB]],carrier);
+  const dToBase=DBase[carrier.y]?.[carrier.x]??99;
+  if(dToBase<=6)return baseGuardSpots();
+  const cand=[];
+  for(let dy=-3;dy<=3;dy++)for(let dx=-3;dx<=3;dx++){
+    const dist=Math.abs(dx)+Math.abs(dy);
+    if(dist>=1&&dist<=3){
+      const x=carrier.x+dx,y=carrier.y+dy;
+      if(ch(x,y)=='.'||ch(x,y)=='T'){
+        const baseGain=(DBase[carrier.y]?.[carrier.x]??99)-(DBase[y]?.[x]??99);
+        const score=baseGain*2+(FD[y]?.[x]??0)*0.5;
+        cand.push({x,y,score});
+      }
+    }
+  }
+  cand.sort((a,b)=>b.score-a.score);
+  return cand.length?cand.slice(0,6).map(c=>[c.x,c.y]):baseGuardSpots();
+}
+
+// Contoh: 1 peran boleh masuk ke 1 atau 2 tugas untuk variasi
+const ROLE_TASKS = {
+  Thief: ['Carrier', 'Roamer'],
+  Rider: ['Carrier', 'Escort'],
+  Teleporter: ['Carrier', 'Roamer'],
+  Survivor: ['Roamer', 'Carrier'],
+  Knight: ['Roamer', 'Escort'],
+  Whisperer: ['Roamer', 'Escort'],
+  Soulmancer: ['Roamer', 'Escort'],
+  Guardian: ['Escort'],
+  Wrestler: ['Escort', 'Roamer'],
+  Cleric: ['Escort'],
+  Sheriff: ['Escort'],
+  Sweetheart: ['Escort'],
+  Engineer: ['Control', 'Escort'],
+  Hacker: ['Control', 'Roamer']
+};
+
+function assignRodentTasks(){
+  const R=S.P.filter(q=>q.team=='R'&&!q.done);
+  const act=R.filter(q=>!q.pg&&!q.inb);
+  const down=R.filter(q=>q.pg&&!q.sw);
+  const task={};
+  const claim={cake:new Set(),key:new Set(),rescue:new Set()};
+  const cs=S.cakes.filter(c=>!c.t).map(c=>[c.x,c.y]);
+  const ks=S.keys.filter(k=>!k.t).map(k=>[k.x,k.y]);
+  const downPts=down.map(q=>[q.x,q.y]);
+  const carrier=act.find(q=>q.cake)||null;
+  const soloActWithDown=act.length===1&&down.length>0;
+
+  if(carrier)task[carrier.id]='Carrier';
+
+  if(soloActWithDown){
+    task[act[0].id]='SoloRescue';
+    return{task,claim,cs,ks,down:downPts,carrier,soloActWithDown};
+  }
+
+  // Auto-daftarkan peran Rodent yang bermain di match ke tugasnya (bisa 1 atau 2 tugas)
+  const taskOrder=['Carrier','Roamer','Escort','Control'];
+  const filledTasks=new Set(carrier?['Carrier']:[]);
+
+  const eligibleFor=(q,tName)=>{
+    const list=ROLE_TASKS[q.role];
+    if(list&&list.length)return list.includes(tName);
+    const job=ROLE_JOB[q.role]||'escort';
+    const mapJob={carrier:'Carrier',roamer:'Roamer',escort:'Escort',control:'Control'};
+    return mapJob[job]===tName;
+  };
+
+  // Tahap 1: pastikan tiap tugas yang belum terisi mendapat 1 Rodent jika ada yang cocok
+  for(const tName of taskOrder){
+    if(filledTasks.has(tName))continue;
+    const cands=act.filter(q=>!task[q.id]&&eligibleFor(q,tName));
+    if(!cands.length)continue;
+    cands.sort((a,b)=>{
+      const da=cs.length?bfs(cs,a)[a.y][a.x]:bfs([[RB]],a)[a.y][a.x];
+      const db=cs.length?bfs(cs,b)[b.y][b.x]:bfs([[RB]],b)[b.y][b.x];
+      return da-db;
+    });
+    task[cands[0].id]=tName;
+    filledTasks.add(tName);
+  }
+
+  // Tahap 2: sisa Rodent (termasuk duplikat tugas) dilempar ke tugas lain agar merata
+  const unassigned=act.filter(q=>!task[q.id]);
+  for(const q of unassigned){
+    const preferred=ROLE_TASKS[q.role]||[];
+    const altFromPrefs=preferred.find(tName=>tName!=='Carrier'||!filledTasks.has('Carrier'));
+    const openTask=taskOrder.find(tName=>!filledTasks.has(tName));
+    if(altFromPrefs&&!filledTasks.has(altFromPrefs)){
+      task[q.id]=altFromPrefs;
+      filledTasks.add(altFromPrefs);
+    }else if(openTask){
+      task[q.id]=openTask;
+      filledTasks.add(openTask);
+    }else if(preferred.length){
+      task[q.id]=preferred[preferred.length-1];
+    }else{
+      task[q.id]=carrier?'Escort':'Roamer';
+    }
+  }
+
+  const assignedCarrier=carrier||act.find(q=>task[q.id]=='Carrier')||null;
+  return{task,claim,cs,ks,down:downPts,carrier:assignedCarrier,soloActWithDown};
+}
+
+function chooseDoorPlan(p,goalSrc,ks){
+  const FD=threatDist();
+  const closedDoors=S.doors.filter(d=>!d.o);
+  const openDoors=S.doors.filter(d=>d.o);
+  if(!closedDoors.length&&!openDoors.length)return null;
+
+  const evalDoor=d=>{
+    const fSafe=FD[d.y]?.[d.x]??0;
+    const prevUsed=S.lastDoor&&S.lastDoor.x==d.x&&S.lastDoor.y==d.y;
+    const dToDoor=bfs([[d.x,d.y]],p)[p.y]?.[p.x]??1e9;
+    const dDoorToGoal=goalSrc&&goalSrc.length?bfs(goalSrc,{x:d.x,y:d.y})[d.y]?.[d.x]??1e9:0;
+    const reachable=dToDoor<1e8&&dDoorToGoal<1e8;
+    let score=fSafe*4-(dToDoor<1e8?dToDoor:25)-(dDoorToGoal<1e8?dDoorToGoal*0.5:15);
+    if(d.o)score+=12;
+    if(prevUsed&&fSafe>=5&&reachable)score+=18;
+    else if(prevUsed&&fSafe<5)score-=22;
+    if(!reachable)score-=35;
+    return{d,fSafe,reachable,score};
+  };
+
+  const allDoors=[...closedDoors,...openDoors].map(evalDoor).sort((a,b)=>b.score-a.score);
+  if(!allDoors.length)return null;
+  const best=allDoors[0];
+  if(best.d&&!best.d.o&&!p.key&&ks&&ks.length){
+    const kSorted = ks.slice().sort((a, b) => (bfs([a], p)[p.y]?.[p.x] ?? 1e9) - (bfs([b], p)[p.y]?.[p.x] ?? 1e9));
+    return{door:best.d,needOutsideKey:true,keys:kSorted};
+  }
+  return{door:best.d,needOutsideKey:false,keys:ks||[]};
+}
+
+function targets(p){
+  if(p.team=='F')return fTargets(p);
   const{task,cs,ks,down,carrier,soloActWithDown}=assignRodentTasks();
   const myTask=task[p.id]||'Escort';
   const T=[],FD=threatDist(),actCount=S.P.filter(r=>r.team=='R'&&!r.pg&&!r.inb&&!r.done).length,th=actCount<=1?10:8;
