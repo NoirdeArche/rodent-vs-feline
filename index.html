@@ -1286,8 +1286,9 @@ function hkAI(p){
   const hasDown=S.P.some(r=>r.team=='R'&&r.pg&&!r.done&&!r.sw);
   if(actCount<=1&&hasDown)return false;
 
-  const fDistHere=threatDist()[p.y]?.[p.x]??99;
-  if(fDistHere<=3)return false;
+  const FD=threatDist();
+  const fDistHere=FD[p.y]?.[p.x]??99;
+  if(fDistHere<8)return false;
 
   const inTunnel=ch(p.x,p.y)=='T'&&!tlocked(p.x,p.y);
   const mkFelines=S.P.filter(f=>f.team=='F'&&!f.done&&(f.role=='Maid'||f.role=='Kitten'));
@@ -1297,13 +1298,16 @@ function hkAI(p){
   });
   if(nearMkInTunnel)return true;
 
+  if(inTunnel)return false;
+  if(fDistHere<10)return false;
+
   const activeRodents=S.P.filter(r=>r.team=='R'&&!r.pg&&!r.inb&&!r.done);
   const nearRodentTrap=TR.some(t=>{
     const activeHack=S.hk&&S.hk.some(h=>h.k==t.join()&&S.round<h.r);
     if(activeHack)return false;
     const dHkTrap=Math.abs(t[0]-p.x)+Math.abs(t[1]-p.y);
-    if(dHkTrap>6)return false;
-    return activeRodents.some(r=>(Math.abs(t[0]-r.x)+Math.abs(t[1]-r.y))<=6);
+    if(dHkTrap>5)return false;
+    return activeRodents.some(r=>(Math.abs(t[0]-r.x)+Math.abs(t[1]-r.y))<=5);
   });
 
   const activeFelines=S.P.filter(f=>f.team=='F'&&!f.done);
@@ -1311,8 +1315,8 @@ function hkAI(p){
     const activeHack=S.hk&&S.hk.some(h=>h.k==t.join()&&S.round<h.r);
     if(activeHack)return false;
     const dHkTrap=Math.abs(t[0]-p.x)+Math.abs(t[1]-p.y);
-    if(dHkTrap>7)return false;
-    return activeFelines.some(f=>(Math.abs(t[0]-f.x)+Math.abs(t[1]-f.y))<=7);
+    if(dHkTrap>6)return false;
+    return activeFelines.some(f=>(Math.abs(t[0]-f.x)+Math.abs(t[1]-f.y))<=5);
   });
 
   const anyDoorOpen=S.doors&&S.doors.some(d=>d.o);
@@ -1320,13 +1324,10 @@ function hkAI(p){
   const cs=S.cakes.filter(c=>!c.t).map(c=>[c.x,c.y]);
   const blockedToCake=cs.length>0&&!p.key&&hasClosedDoor&&(bfs(cs,p)[p.y]?.[p.x]??1e9)>=1e8;
 
-  if(inTunnel&&fDistHere>=8)return false;
-  if(fDistHere>=10)return false;
-
   if(nearRodentTrap||nearFelineTrap)return true;
   if(blockedToCake&&!anyDoorOpen)return true;
-  if(hasClosedDoor&&!anyDoorOpen&&fDistHere<10)return true;
-  if(hasClosedDoor&&anyDoorOpen&&fDistHere<8&&S.round%2===0)return true;
+  if(hasClosedDoor&&!anyDoorOpen&&S.round%2===0)return true;
+  if(hasClosedDoor&&anyDoorOpen&&S.round%3===0)return true;
 
   return false;
 }
@@ -1338,11 +1339,63 @@ function warpCell(p){const D=dmap(p,10,false);let b=null,bd=0;for(let y=0;y<N;y+
 function alarmOK(x,y,Ds){Ds=Ds||S.P.filter(r=>r.team=='R'&&!r.pg&&!r.inb&&!r.done).map(r=>dmap(r,3,true));return ch(x,y)!='#'&&ch(x,y)!='R'&&ch(x,y)!='F'&&!S.P.some(q=>q.x==x&&q.y==y&&!q.done)&&Ds.every(D=>D[y][x]>3)}
 function recallGood(p){const R=S.P.filter(r=>r.team=='R'&&!r.pg&&!r.inb&&!r.done&&ch(r.x,r.y)!='T').map(r=>[r.x,r.y]);if(!R.length)return false;const D=bfs(R,p);return Math.min(...DIRS.map(([a,b])=>D[FB[1]+b][FB[0]+a]))<D[p.y][p.x]-8}
 function pairNear(p){return S.P.some(s=>s.role=='Sweetheart'&&s.pt&&(s===p||s.pt===p)&&reach(s,4,true).includes(s===p?s.pt:s))}
-function soulStart(p,q){q.pg=false;q.ctl=p;S.ret=S.cur;S.cur=S.P.indexOf(q);S.posTurn=1;S.first=true;S.used=false;S.steps=0;S.last=null;S.bonus=false;S.bonusUsed=false;S.cut=false;S.view=S.cur;S.phase='roll';log('👻 '+p.name+' merasuki '+q.name)}
-function soulBack(p){const q=p.sb;p.sb=null;p.pg=false;if(q){q.pg=true;q.ctl=null;q.ai=q.ai0}p.cd=4-(p.buff==4?1:0);log('👻 '+p.name+' kembali ke tubuhnya.')}
-function soulStay(p){return fdist()[p.y][p.x]>8}
-function soulChoice(k){const p=cp();if(S.phase!='soul')return;if(k==0){soulBack(p);S.phase='roll';S.first=true;S.used=false}else soulStart(p,p.sb);drive()}
+function soulStart(p,q){
+  if(!p||!q)return;
+  p.pg=true;
+  q.pg=false;
+  q.ctl=p;
+  if(q.ai0===undefined)q.ai0=!!q.ai;
+  q.ai=!!p.ai;
+  S.ret=S.cur;
+  S.cur=S.P.indexOf(q);
+  S.posTurn=1;
+  S.first=true;
+  S.used=false;
+  S.steps=0;
+  S.last=null;
+  S.bonus=false;
+  S.bonusUsed=false;
+  S.cut=false;
+  S.view=S.cur;
+  S.phase='roll';
+  log('👻 '+p.name+' merasuki '+q.name);
+  if(typeof ui==='function')ui();
+  if(typeof draw==='function')draw();
+}
 
+function soulBack(p){
+  const q=p.sb;
+  p.sb=null;
+  p.pg=false;
+  if(q){
+    q.pg=true;
+    q.ctl=null;
+    q.ai=q.ai0;
+  }
+  S.posTurn=0;
+  p.cd=4-(p.buff==4?1:0);
+  log('👻 '+p.name+' kembali ke tubuhnya.');
+  if(typeof ui==='function')ui();
+  if(typeof draw==='function')draw();
+}
+
+function soulStay(p){
+  return fdist()[p.y][p.x]>8;
+}
+
+function soulChoice(k){
+  const p=cp();
+  if(S.phase!='soul')return;
+  if(k==0){
+    soulBack(p);
+    S.phase='roll';
+    S.first=true;
+    S.used=false;
+  }else{
+    soulStart(p,p.sb);
+  }
+  if(typeof drive==='function')drive();
+}
 var DFT=null;
 const DRAFT_HIST_KEY='rvf_draft_recent_v1';
 function getDraftHistory(){
@@ -1620,10 +1673,10 @@ function rescueGood(p){
   const downAll=S.P.filter(needsExternalRescue);
   if(!downAll.length)return false;
   const safeDown=downAll.filter(r=>(FD[r.y]?.[r.x]??0)>=6);
-  const pool=safeDown.length?safeDown:downAll;
+  if(!safeDown.length)return false;
   const allOtherSafeOrInBase=S.P.filter(r=>r.team=='R'&&!r.done&&!r.pg&&r.id!==p.id).every(r=>r.inb||(FD[r.y]?.[r.x]??0)>=5);
-  const maxDist=allOtherSafeOrInBase?999:45;
-  return bfs(pool.map(r=>[r.x,r.y]),p)[p.y]?.[p.x]<=maxDist;
+  const maxDist=allOtherSafeOrInBase?999:35;
+  return bfs(safeDown.map(r=>[r.x,r.y]),p)[p.y]?.[p.x]<=maxDist;
 }
 function wmap(src,p){const FD=threatDist(),D=Array.from({length:N},()=>Array(N).fill(1e9)),q=[];src.forEach(([x,y])=>{D[y][x]=0;q.push([x,y])});
  for(let qi=0;qi<q.length;qi++){const[x,y]=q[qi];for(const[a,b]of DIRS){const X=x+a,Y=y+b;if(!passable(p,X,Y))continue;const f=FD[Y][X],c=1+(f<=2?28:f<=5?9:f<=8?2:0);if(D[y][x]+c<D[Y][X]){D[Y][X]=D[y][x]+c;q.push([X,Y])}}}return D}
