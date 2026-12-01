@@ -1348,11 +1348,34 @@ function bestRodentAct(p,list){
 }
 
 function shoot(p,t,n){p.hits=p.hits||{};for(let i=0;i<n&&p.ar>0&&!t.pg;i++){p.ar--;const d=rnd(6);if(d<=3){const h=p.hits[t.id]=(p.hits[t.id]||0)+1;log('🏹 '+p.name+' mengenai '+t.name+' (kena '+h+'x, dadu '+d+')');if(evade(t,p))break;if(h>=3){t.pg=true;log('💥 '+t.name+' Pingsan!')}else t.stun=Math.max(t.stun,h)}else log('🏹 Panah meleset (dadu '+d+')')}}
-function hackAt(p,x,y){const d=doorAt(x,y);let ok=0;
- if(d&&!d.o){const r=ab(p,x=>x>=(p.buff==3?4:6));if(r>=(p.buff==3?4:6)){d.o=true;S.lastDoor={x:d.x,y:d.y};log('💻 '+p.name+' membuka Pintu ('+x+','+y+'), dadu '+r)}else log('💻 Retas Pintu gagal, dadu '+r);ok=1}
- else if(hackable(p).some(c=>c[0]==x&&c[1]==y)){const r=ab(p,x=>x<=3);if(r<=3){S.hk.push({k:x+','+y,r:1e9});log('💻 Jebakan ('+x+','+y+') mati untuk Rodent, aktif untuk Feline hanya 1x trigger, lalu CD 2 ronde (dadu '+r+')')}else log('💻 Retas Jebakan gagal, dadu '+r);ok=1}
- if(!ok&&ch(x,y)=='T'&&!tlocked(x,y)){const r=ab(p,x=>x<=3);if(r<=3){(S.tl=S.tl||[]).push({s:tcomp(x,y),r:S.round+3});log('💻 Terowongan dikunci untuk Feline 3 ronde (dadu '+r+')')}else log('💻 Retas Terowongan gagal, dadu '+r);ok=1}
- if(!ok)return false;S.pick=null;if(p.xu>0)p.xu--;else{S.used=true;S.first=false;endTurn()}return true}
+function hackAt(p,x,y){
+  const d=doorAt(x,y);let ok=0;
+  const key=x+','+y;
+  if(d&&!d.o){
+    const r=ab(p,v=>v>=(p.buff==3?4:6));
+    if(r>=(p.buff==3?4:6)){d.o=true;S.lastDoor={x:d.x,y:d.y};log('💻 '+p.name+' membuka Pintu ('+x+','+y+'), dadu '+r)}
+    else log('💻 Retas Pintu gagal, dadu '+r);
+    ok=1;
+  }else if(hackable(p).some(c=>c[0]==x&&c[1]==y)&&!(S.off||[]).includes(key)){
+    const r=ab(p,v=>v<=3);
+    if(r<=3){
+      S.hk=(S.hk||[]).filter(h=>h.k!=key);
+      S.hk.push({k:key,r:1e9});
+      log('💻 Jebakan ('+x+','+y+') mati untuk Rodent, aktif untuk Feline hanya 1x trigger, lalu CD 2 ronde (dadu '+r+')');
+    }else log('💻 Retas Jebakan gagal, dadu '+r);
+    ok=1;
+  }
+  if(!ok&&ch(x,y)=='T'&&!tlocked(x,y)){
+    const r=ab(p,v=>v<=3);
+    if(r<=3){(S.tl=S.tl||[]).push({s:tcomp(x,y),r:S.round+3});log('💻 Terowongan dikunci untuk Feline 3 ronde (dadu '+r+')')}
+    else log('💻 Retas Terowongan gagal, dadu '+r);
+    ok=1;
+  }
+  if(!ok)return false;
+  S.pick=null;
+  if(p.xu>0)p.xu--;else{S.used=true;S.first=false;endTurn()}
+  return true;
+}
 function descH(t,b){const g=n=>'<b style="color:#1a9850">'+n+'</b>',B=(c,n)=>'<b style="color:'+c+'">'+n+'</b>';
  return t.replace(/(\d+) kotak/g,(m,n)=>(b==1?g((+n+1)+'↑'):B('#2a7de1',n))+' kotak').replace(/CD (\d+)/g,(m,n)=>'CD '+(b==4?g((n-1)+'↓'):B('#e67e22',n))).replace(/\b([1-6])-([1-6])\b/g,m=>b==3?(m=='1-3'?g('1-4'):m=='5-6'?g('4-6'):B('#8e44ad',m)):B('#8e44ad',m)).replace(/\b1x\b/g,m=>b==2?g('2x'):B('#2a7de1',m)).replace(/\b1 (jebakan)/g,(m,w)=>(b==2?g('2'):B('#2a7de1','1'))+' '+w).replace(/Super Stun|Stun|Pingsan/g,m=>b==5?(m=='Stun'?g('Super Stun'):m=='Super Stun'?g('Pingsan'):B('#d62828',m)):B('#d62828',m))}
 function colS(s){return s.replace(/PINGSAN/g,'<b style="color:#d62828">PINGSAN</b>').replace(/(Super Stun|Stun)/g,'<b style="color:#e67e22">$1</b>').replace(/CD \d+/g,m=>'<b style="color:#8e44ad">'+m+'</b>').replace(/kebal jebakan \d+ giliran/g,m=>'<b style="color:#16a085">'+m+'</b>')}
@@ -2351,12 +2374,28 @@ function doRoll(){const p=cp();let d=(p.pre&&p.role!='Rider')?p.pre:rnd(p.role==
  function step(p,x,y){
   sfx('step');
   const prev={x:p.x,y:p.y};
+  const prevKey=prev.x+','+prev.y;
+  const curKey=x+','+y;
+  const isTrap=TR.some(t=>t[0]==x&&t[1]==y);
+  const wasOffOnPrev=isTrap&&Array.isArray(S.off)&&S.off.includes(prevKey)&&(prev.x!==x||prev.y!==y);
+  const isHackActive=isTrap&&Array.isArray(S.hk)&&S.hk.some(h=>h.k==curKey&&S.round<(h.r||0));
+  const isOffNow=isTrap&&Array.isArray(S.off)&&S.off.includes(curKey);
+
   p.x=x;p.y=y;S.last=prev;S.steps--;
   (p.cargo||[]).forEach(c=>{c.x=x;c.y=y});
-  if(p.team=='R'&&TR.some(t=>t[0]==x&&t[1]==y)&&S.P.some(q=>q.role=='Sentinel'&&!q.pg&&!q.stun&&!q.cd2)){
+
+  // Lepaskan jebakan nonaktif Inflator setelah Rodent melangkah keluar dari kotak tersebut
+  if(wasOffOnPrev){
+    S.off=S.off.filter(k=>k!==prevKey);
+    log('🔧 Jebakan nonaktif dilewati, aktif kembali.');
+  }
+
+  // Alarm Sentinel hanya bunyi pada jebakan aktif normal (bukan teretas Hacker, bukan nonaktif Inflator, bukan Buff kebal/CD)
+  if(p.team=='R'&&isTrap&&!isOffNow&&!isHackActive&&!trapCD(x,y)&&p.buff!=7&&S.P.some(q=>q.role=='Sentinel'&&!q.pg&&!q.stun&&!q.cd2)){
     const sn=S.P.find(q=>q.role=='Sentinel'&&!q.pg&&!q.stun&&!q.cd2);
     sn.cd2=4;log('🚨 Alarm Sentinel berbunyi! Semua Feline bergerak.');S.alarmPend=p;
   }
+
   const d=doorAt(x,y);
   if(d){S.lastDoor={x:d.x,y:d.y};if(!d.o&&p.key){d.o=true;p.key=false;log('🚪 '+p.name+' membuka pintu.')}}
   if(p.team=='R'){
@@ -2375,19 +2414,17 @@ function doRoll(){const p=cp();let d=(p.pre&&p.role!='Rider')?p.pre:rnd(p.role==
       p.inb=true;S.steps=0;S.cut=true;
       if(p.cake){p.cake=false;p.bp=true;S.delivered++;log('🏠 '+p.name+' menyetor Kue! ('+S.delivered+'/'+S.need+')')}
       else log('🏠 '+p.name+' masuk Markas.');
-    }else if(S.off.includes(x+','+y)&&TR.some(t=>t[0]==x&&t[1]==y)){
-      S.off=S.off.filter(k=>k!=x+','+y);log('🔧 jebakan nonaktif dilewati, aktif lagi.');
-    }else if(!trapCD(x,y)&&p.buff!=7&&!S.hk.some(h=>h.k==x+','+y&&S.round<h.r)&&TR.some(t=>t[0]==x&&t[1]==y)){
-      (S.tcd=S.tcd||{})[x+','+y]=S.round+2;
+    }else if(!trapCD(x,y)&&p.buff!=7&&!isOffNow&&!isHackActive&&isTrap){
+      (S.tcd=S.tcd||{})[curKey]=S.round+2;
       let r=rnd(6);if(p.role=='Thief'||pairNear(p))r=Math.max(r,rnd(6));if(p.role=='Survivor'&&(r==2||r==3))r=4;
       if(r==1){p.stun=1;p.imm=2;S.steps=0;S.cut=true;(p.cargo||[]).forEach(c=>{c.stun=Math.max(c.stun,1);c.imm=2});log('🪤 '+p.name+' kena jebakan: dadu 1, Stun!')}
       else if(r<=3){p.imm=2;p.x=prev.x;p.y=prev.y;S.steps=0;S.cut=true;(p.cargo||[]).forEach(c=>{c.x=p.x;c.y=p.y;c.imm=2});log('🪤 '+p.name+' kena jebakan: dadu '+r+', mundur 1 & akhiri giliran.')}
       else{p.imm=2;(p.cargo||[]).forEach(c=>{c.imm=2});log('🪤 '+p.name+' kena jebakan: dadu '+r+', aman.')}
     }
   }else{
-    if((S.hk.some(h=>h.k==x+','+y&&S.round<h.r)||p.role=='Kitten'&&TR.some(t=>t[0]==x&&t[1]==y)&&!S.off.includes(x+','+y))&&!trapCD(x,y)){
+    if((isHackActive||(p.role=='Kitten'&&isTrap&&!isOffNow))&&!trapCD(x,y)){
       const r=rnd(6);log('🪤 '+p.name+' kena jebakan retasan: dadu '+r);
-      S.hk=S.hk.filter(h=>h.k!=x+','+y);(S.tcd=S.tcd||{})[x+','+y]=S.round+2;
+      S.hk=(S.hk||[]).filter(h=>h.k!=curKey);(S.tcd=S.tcd||{})[curKey]=S.round+2;
       if(r==1){p.stun=1;p.imm=2;S.steps=0;S.cut=true}
       else if(r<=3){p.imm=2;p.x=prev.x;p.y=prev.y;S.steps=0;S.cut=true}
       else p.imm=2;
