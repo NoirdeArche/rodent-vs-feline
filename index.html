@@ -820,20 +820,37 @@ function nearestAdjOkCell(tx,ty,fromPt){
   return cand[0];
 }
 function tpGood(p,c){
+  if(!p||!Array.isArray(c)||c.length<2)return false;
+  const x=+c[0],y=+c[1];
+  if(!Number.isInteger(x)||!Number.isInteger(y)||x<0||x>=N||y<0||y>=N)return false;
+  if(!passable(p,x,y))return false;
+
   const FD=threatDist();
-  if((FD[c[1]]?.[c[0]]??0)<2)return false;
-  const availCakes=S.cakes.filter(k=>!k.t).map(k=>[k.x,k.y]);
-  if(!p.cake&&availCakes.length){
-    const DcFromP=bfs(availCakes,p)[p.y]?.[p.x]??1e9;
-    const DcFromC=bfs(availCakes,{x:c[0],y:c[1]})[c[1]]?.[c[0]]??1e9;
-    if(DcFromC<1e8&&(DcFromC<=DcFromP||DcFromC<=4))return true;
+  if((FD[y]?.[x]??0)<2)return false;
+
+  const validPt=pt=>Array.isArray(pt)&&pt.length>=2&&Number.isInteger(+pt[0])&&Number.isInteger(+pt[1])&&+pt[0]>=0&&+pt[0]<N&&+pt[1]>=0&&+pt[1]<N;
+  const cs=S.cakes.filter(k=>!k.t&&validPt([k.x,k.y])).map(k=>[k.x,k.y]);
+  const ks=S.keys.filter(k=>!k.t&&validPt([k.x,k.y])).map(k=>[k.x,k.y]);
+  const downPts=S.P.filter(r=>typeof needsExternalRescue==='function'?needsExternalRescue(r):(r.team=='R'&&!r.done&&r.pg&&!r.sw&&!(r.role=='Survivor'&&!r.seal))).filter(r=>validPt([r.x,r.y])).map(r=>[r.x,r.y]);
+  const basePt=validPt(RB)?[RB]:[];
+  const cakeDeliveredOrOpen=S.delivered>=S.need||(typeof cakeOpen==='function'&&cakeOpen());
+
+  const goals=[];
+  if(p.cake||cakeDeliveredOrOpen){
+    if(basePt.length)goals.push(basePt);
+  }else{
+    if(downPts.length)goals.push(downPts);
+    if(cs.length)goals.push(cs);
+    if(ks.length)goals.push(ks);
+    if(basePt.length)goals.push(basePt);
   }
-  for(const t of targets(p)){
+
+  for(const t of goals){
     if(!t.length)continue;
     const D=bfs(t,p);
-    const D2=bfs(t,{x:c[0],y:c[1]});
+    const D2=bfs(t,{x,y});
     const dNow=D[p.y]?.[p.x]??1e9;
-    const dNext=D2[c[1]]?.[c[0]]??1e9;
+    const dNext=D2[y]?.[x]??1e9;
     if(dNow<1e8||dNext<1e8){
       return dNext<=dNow;
     }
