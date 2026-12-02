@@ -1244,7 +1244,15 @@ function assignRodentTasks(){
     }
   }else{
     if(carrier)task[carrier.id]='Carrier';
-    for(const q of act){if(q!==carrier)task[q.id]='Rescue';}
+    // Keep one Roamer assigned to the second Key even after Cake is held.
+    // Rescue priority is decided by the Key distance in targets(): >12 steps.
+    let roamer=null;
+    if(closed.length&&ks.length&&act.length>1){
+      const pool=act.filter(q=>q!==carrier&&!q.cake);
+      roamer=nearest(pool,ks)[0]||null;
+      if(roamer)task[roamer.id]='Roamer';
+    }
+    for(const q of act){if(q!==carrier&&q!==roamer)task[q.id]='Rescue';}
   }
   // If several Rodents are assigned to Cake, one may briefly rescue a nearby
   // downed ally before continuing to Cake. Choose the Cake runner farthest from Cake.
@@ -1364,9 +1372,30 @@ function targets(p){
       if(safeOnRoute.length)push(safeOnRoute);
       push(base);return T.filter(a=>a.length)
     }
-    if(rescueAllowed)push(down);
+    // Non-carriers returning while Cake is held should not walk past a safe,
+    // nearby downed ally on their route to Base. This applies even when their
+    // assigned task is not Rescue (for example, a Thief or Roamer).
+    if(raw.cakeHeld&&!p.cake){
+      const FD=threatDist();
+      const baseMap=bfs(base,p),dNow=baseMap[p.y]?.[p.x]??1e9;
+      const onReturnRoute=down.filter(pt=>{
+        const d1=bfs([pt],p)[p.y]?.[p.x]??1e9;
+        const d2=bfs(base,{x:pt[0],y:pt[1]})[pt[1]]?.[pt[0]]??1e9;
+        return d1<=4&&d2<1e8&&d1+d2<=dNow+0.5&&(FD[pt[1]]?.[pt[0]]??0)>=6;
+      });
+      if(onReturnRoute.length)push(onReturnRoute);
+      // Keep the Roamer's second-Key decision active after Cake pickup.
+      // Other non-carriers follow their Rescue assignment, then return to Base.
+      if(task!='Roamer'){
+        if(rescueAllowed)push(down);
+        if(closed.length&&p.key)push(closed.map(d=>[d.x,d.y]));
+        push(base);return T.filter(a=>a.length);
+      }
+    }
     if(closed.length&&p.key)push(closed.map(d=>[d.x,d.y]));
-    push(base);return T.filter(a=>a.length);
+    if(task!='Roamer'){
+      push(base);return T.filter(a=>a.length);
+    }
   }
   if(task=='KeyRunner'){
     if(!p.key&&ks.length)push([nearest(ks,p)]);
@@ -1387,11 +1416,20 @@ function targets(p){
     return T.filter(a=>a.length);
   }
   if(task=='Roamer'){
-    // Once Cake is held, the second-Key expedition is cancelled. Rescue first.
-    if(raw.cakeHeld){
-      if(rescueAllowed&&down.length)push(down);
-      else push(base);
-      return T.filter(a=>a.length);
+    // After Cake pickup, keep pursuing Key 2 while it is within 12 path steps.
+    // A farther Key is also worth pursuing when it is closer to this Roamer
+    // than the Base-to-open-Door return route, provided no Feline is within
+    // 12 path steps of that Key. Otherwise, rescue downed allies first.
+    // With nobody down, continue toward the Key regardless of distance.
+    if(raw.cakeHeld&&down.length&&!p.key){
+      const keyDistance=ks.length?(bfs(ks,p)[p.y]?.[p.x]??1e9):1e9;
+      const FD=threatDist();
+      const keySafe=ks.length&&Math.min(...ks.map(k=>FD[k[1]]?.[k[0]]??1e9))>12;
+      const baseMap=bfs([RB],p);
+      const openDoors=S.doors.filter(d=>d.o);
+      const baseToOpenDoor=openDoors.length?Math.min(...openDoors.map(d=>baseMap[d.y]?.[d.x]??1e9)):1e9;
+      const keyWorthTheDetour=keySafe&&keyDistance<baseToOpenDoor;
+      if(keyDistance>12&&!keyWorthTheDetour){push(down);return T.filter(a=>a.length)}
     }
     if(!p.key){const k=reachableKeyTarget();if(k){push([k]);return T.filter(a=>a.length)}}
     if(p.key&&door)push([[door.x,door.y]]);
