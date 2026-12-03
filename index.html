@@ -80,6 +80,11 @@ button.p{background:var(--ac);color:#fff;border-color:var(--ac)}button:disabled{
  </div>
  <div class="card" id="rc" style="font-size:13px" hidden></div>
  <div class="card" id="chatc" hidden><b>💬 Chat (semua pemain)</b><div id="chatlog" style="max-height:120px;overflow:auto;font-size:13px;margin:4px 0"></div><div class="row"><input id="chatin" maxlength="200" style="flex:1" placeholder="ketik pesan…" onkeydown="if(event.key=='Enter')chatSend()"><button type="button" onclick="chatSend()">Kirim</button></div></div>
+ <div class="card" id="adaptivePanel" style="font-size:13px">
+  <b>🧠 Adaptive AI</b>
+  <label style="margin-left:8px"><input type="checkbox" id="adaptiveToggle" checked onchange="setAdaptiveEnabled(this.checked)"> Aktif</label>
+  <div id="adaptiveStatus" style="margin-top:4px;color:#666">Pembelajaran lokal aktif selama sesi.</div>
+ </div>
  <div class="card"><b>Log</b><div id="log"></div></div>
  <div class="card" style="font-size:13px">Klik kotak kuning di sebelah bidakmu untuk melangkah. Terowongan abu-abu ✖ = ditutup (Maid), biru = dikunci (Hacker); cincin emas pada bidak = target kemampuan; area berwarna di peta = jangkauan kemampuanmu. 🪤 jebakan · 🍰 kue · 🔑 kunci · 🚪 pintu · cokelat = terowongan (khusus Rodent) · merah = Markas Rodent · biru = Markas Feline.</div>
 </div></div>
@@ -97,6 +102,56 @@ const atBase=p=>p.team=='R'&&p.x==RB[0]&&p.y==RB[1];
 const MAPS=[{G,TR,CK,KY,DR},{G:["#########################","#.......................#","#.####.#####.#####.####.#","#.####.#####.TTTTT.####.#","#.####.#####.#####.####.#","#.####.#####.#####.####.#","#.......................#","#.#T##.#####.#####.####.#","#.#T##.#####.#####.####.#","#.#T##.#####.#####.####.#","#.#T##.#####.#####.####.#","#.#T##.#####.#####.####.#","............F............","#.####.#####.#####.##T#.#","#.####.#####.#####.##T#.#","#.####.#####.#####.##T#.#","#.####.#####.#####.##T#.#","#.####.#####.#####.##T#.#","#.......................#","#.####.#####.#####.####.#","#.####.#####.#####.####.#","#.####.TTTTT.#####.####.#","#.####.#####.#####.###R.#","#.......................#","#########################"],TR:[[6,3],[18,3],[12,5],[12,19],[3,18],[21,6],[9,12],[15,12],[6,21]],CK:[[0,12],[24,12]],KY:[[3,9],[12,20]],DR:[[1,12],[23,12]]}];
 function setMap(i){const m=MAPS[i];G=m.G;TR=m.TR;CK=m.CK;KY=m.KY;DR=m.DR;RB=find('R');FB=find('F')}
 let S=null,timer=null;
+const ADAPTIVE_KEY='rvf_adaptive_v1';
+let ADAPTIVE_ENABLED=true;
+let ADAPTIVE={v:1,matches:0,cuts:0,captures:0,tunnelCaptures:0,maidKittenTunnelCaptures:0,tiles:{},recent:[]};
+let ADAPTIVE_MATCH={cuts:0,captures:0,tunnelCaptures:0,maidKittenTunnelCaptures:0,rollouts:0,rolloutMs:0,budgetStops:0};
+let ADAPTIVE_CUT_KEYS=new Set();
+function loadAdaptive(){
+  try{
+    const raw=window.localStorage&&localStorage.getItem(ADAPTIVE_KEY);
+    if(!raw)return;
+    const v=JSON.parse(raw);
+    if(!v||v.v!==1||typeof v!=='object')return;
+    ADAPTIVE={v:1,matches:Math.max(0,Math.min(100000,+v.matches||0)),cuts:Math.max(0,Math.min(100000,+v.cuts||0)),captures:Math.max(0,Math.min(100000,+v.captures||0)),tunnelCaptures:Math.max(0,Math.min(100000,+v.tunnelCaptures||0)),maidKittenTunnelCaptures:Math.max(0,Math.min(100000,+v.maidKittenTunnelCaptures||0)),tiles:{},recent:Array.isArray(v.recent)?v.recent.slice(-12):[]};
+    if(v.tiles&&typeof v.tiles==='object')Object.keys(v.tiles).slice(0,80).forEach(k=>{const n=+v.tiles[k];if(/^\d+,\d+$/.test(k)&&Number.isFinite(n))ADAPTIVE.tiles[k]=Math.max(0,Math.min(30,n))});
+  }catch(e){ADAPTIVE={v:1,matches:0,cuts:0,captures:0,tunnelCaptures:0,maidKittenTunnelCaptures:0,tiles:{},recent:[]}}
+}
+function saveAdaptive(){
+  try{if(!window.localStorage)return false;const compact={...ADAPTIVE,tiles:Object.fromEntries(Object.entries(ADAPTIVE.tiles).sort((a,b)=>b[1]-a[1]).slice(0,60)),recent:ADAPTIVE.recent.slice(-10)};localStorage.setItem(ADAPTIVE_KEY,JSON.stringify(compact));return true}catch(e){return false}
+}
+function refreshAdaptiveStatus(){const el=$('adaptiveStatus');if(el)el.textContent=(ADAPTIVE_ENABLED?'Aktif':'Nonaktif')+' · match '+ADAPTIVE.matches+' · pemotongan rute '+ADAPTIVE.cuts+' · tangkapan '+ADAPTIVE.captures+' (terowongan '+ADAPTIVE.tunnelCaptures+', Maid/Kitten '+ADAPTIVE.maidKittenTunnelCaptures+'). '+(ADAPTIVE_ENABLED?'Bobot adaptif dibatasi.':'Bobot dasar digunakan.')}
+function setAdaptiveEnabled(on){ADAPTIVE_ENABLED=!!on;refreshAdaptiveStatus()}
+function adaptiveRecord(type,x,y,extra={}){
+  if(!ADAPTIVE_ENABLED)return;
+  if(type==='cut'){ADAPTIVE.cuts++;ADAPTIVE_MATCH.cuts++;}
+  if(type==='capture'){
+    ADAPTIVE.captures++;ADAPTIVE_MATCH.captures++;
+    const key=x+','+y;ADAPTIVE.tiles[key]=Math.min(30,(ADAPTIVE.tiles[key]||0)+1);
+    if(extra.tunnel){ADAPTIVE.tunnelCaptures++;ADAPTIVE_MATCH.tunnelCaptures++;}
+    if(extra.tunnel&&extra.maidKitten){ADAPTIVE.maidKittenTunnelCaptures++;ADAPTIVE_MATCH.maidKittenTunnelCaptures++;}
+  }
+  saveAdaptive();refreshAdaptiveStatus();
+}
+function adaptiveTilePenalty(x,y){
+  if(!ADAPTIVE_ENABLED)return 0;
+  const n=ADAPTIVE.tiles[x+','+y]||0;
+  return Math.min(1.15,n*0.075);
+}
+function adaptiveCutCheck(f){
+  if(!ADAPTIVE_ENABLED||!f||f.team!=='F')return;
+  const carriers=S.P.filter(r=>r.team==='R'&&r.cake&&!r.pg&&!r.done&&!r.inb);
+  for(const c of carriers){
+    const cutKey=c.id+':'+f.id+':'+S.round;
+    if(ADAPTIVE_CUT_KEYS.has(cutKey))continue;
+    const toBase=bfs([RB],c),fBase=bfs([RB],f),near=bfs([[c.x,c.y]],f)[f.y]?.[f.x]??99;
+    if(near<=3&&(fBase[f.y]?.[f.x]??1e9)<(toBase[c.y]?.[c.x]??1e9)){
+      ADAPTIVE_CUT_KEYS.add(cutKey);adaptiveRecord('cut',f.x,f.y);break;
+    }
+  }
+}
+loadAdaptive();
+setAdaptiveEnabled(ADAPTIVE_ENABLED);
 let MODE='normal',AC=null;requestAnimationFrame(function L(){draw();requestAnimationFrame(L)});
 function sfx(k){try{if(!$('snd')?.checked)return;AC=AC||new(window.AudioContext||window.webkitAudioContext)();const T={roll:[[300,.05],[420,.05],[560,.07]],step:[[330,.03]],trap:[[180,.12],[120,.15]],catch:[[500,.08],[300,.1],[150,.2]],item:[[660,.07],[880,.1]],win:[[523,.12],[659,.12],[784,.12],[1046,.25]],click:[[600,.04]],rescue:[[440,.08],[660,.12]]}[k]||[];let t=AC.currentTime;T.forEach(([f,d])=>{const o=AC.createOscillator(),g=AC.createGain();o.type=k=='trap'||k=='catch'?'sawtooth':'triangle';o.frequency.value=f;g.gain.setValueAtTime(.08,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g);g.connect(AC.destination);o.start(t);o.stop(t+d);t+=d})}catch(e){}}
 
@@ -584,6 +639,8 @@ $('cards').innerHTML=Object.entries(ROLES).map(([t,a])=>a.map(r=>'<p><b>'+(t=='R
 
 function launchMatch(forcedRoles){
   resetMatchStateOnly();
+  ADAPTIVE_MATCH={cuts:0,captures:0,tunnelCaptures:0,maidKittenTunnelCaptures:0,rollouts:0,rolloutMs:0,budgetStops:0};
+  ADAPTIVE_CUT_KEYS=new Set();
   setMap(+$('map').value);
   const n=+$('n').value,[r,f]=FORM[n];
   const ai=[];
@@ -608,6 +665,8 @@ function launchMatch(forcedRoles){
   S={P,mode:MODE,cur:-1,round:1,phase:'roll',steps:0,last:null,bonus:false,bonusUsed:false,cut:false,roll:0,need:1,delivered:0,off:[],hk:[],over:null,log:[],
    cakes:CK.map(([x,y])=>({x,y,t:false})),keys:KY.map(([x,y])=>({x,y,t:false})),doors:DR.map(([x,y])=>({x,y,o:false})),manualTasks:{},roamerId:null};
   syncPanelsVisibility();
+  if($('adaptiveToggle'))$('adaptiveToggle').checked=ADAPTIVE_ENABLED;
+  setAdaptiveEnabled(ADAPTIVE_ENABLED);
   S.bans=(MODE=='draft'&&DFT)?DFT.bn:null;
   if(S.bans)log('🚫 Ban — Rodent: '+(S.bans.R.join(', ')||'-')+' · Feline: '+(S.bans.F.join(', ')||'-'));
   log('Mulai ('+(MODE=='draft'?'Draft Pick':MODE=='fast'?'Fast Mode':'Normal Mode')+')! Butuh '+S.need+' Kue dibawa ke Markas.');
@@ -738,19 +797,90 @@ function startTurn(){
   if(p.inb&&!cakeOpen()){p.inb=false;log('🏠 Markas tertutup: '+p.name+' harus keluar lagi.')}
   if(p.inb){
     if(p.ai){
-      // Strict base rule: never send a Rodent out to rescue while any active
-      // teammate is already outside. Outside teammates must handle rescue.
-      const activeOutside=S.P.some(q=>q.team=='R'&&q!==p&&!q.done&&!q.pg&&!q.inb);
-      const want=!activeOutside&&(rescueGood(p)||moreCake(p)||(S.round<=2&&S.delivered<S.need));
-      if(want&&(baseSafe()||(p.pre=rnd(6))>=4)){
+      
+      // Rodent dari Base hanya mengirim satu penyelamat:
+      // pilih yang memiliki jalur terpendek menuju Rodent Pingsan.
+      const downed=S.P.filter(q=>
+        q.team=='R' && needsExternalRescue(q)
+      );
+
+      const baseCandidates=S.P.filter(q=>
+        q.team=='R' && q.inb && !q.done && !q.pg
+      );
+
+      const selectedBaseRescuer=downed.length
+        ? baseCandidates.slice().sort((a,b)=>{
+            // Prioritas: Cleric dengan Blessing Resurrection aktif,
+            // lalu Survivor, lalu Cleric normal, kemudian kandidat lain.
+            const rank=q=>q.role=='Cleric'&&q.buff==6?0:
+              (q.role=='Survivor'?1:(q.role=='Cleric'?2:3));
+            const ra=rank(a),rb=rank(b);
+            if(ra!==rb)return ra-rb;
+            const da=bfs(downed.map(q=>[q.x,q.y]),a)[a.y]?.[a.x]??1e9;
+            const db=bfs(downed.map(q=>[q.x,q.y]),b)[b.y]?.[b.x]??1e9;
+            return da-db;
+          })[0]
+        : null;
+
+      const isSelectedRescuer=selectedBaseRescuer===p;
+      const baseFD=threatDist()[RB[1]]?.[RB[0]]??0;
+
+      // Jika semua Rodent aktif berada di Markas dan Cake belum selesai,
+      // tunjuk tepat satu pelari Cake agar tim tidak menunggu selamanya.
+      const remainingCakes=S.cakes.filter(c=>!c.t).map(c=>[c.x,c.y]);
+      const selectedCakeRunner=!downed.length&&remainingCakes.length&&S.delivered<S.need
+        ?baseCandidates.slice().sort((a,b)=>{
+            const roleRank=q=>q.role=='Survivor'?0:q.role=='Rider'?1:q.role=='Thief'?2:3;
+            const da=bfs(remainingCakes,a)[a.y]?.[a.x]??1e9;
+            const db=bfs(remainingCakes,b)[b.y]?.[b.x]??1e9;
+            return da-db||roleRank(a)-roleRank(b);
+          })[0]
+        :null;
+
+      // Rodent di luar Base tetap bertanggung jawab menyelamatkan lebih dahulu.
+      const activeOutside=S.P.some(q=>
+        q.team=='R' &&
+        q!==p &&
+        !q.done &&
+        !q.pg &&
+        !q.inb
+      );
+
+      // Penyelamat boleh memulai misi dari Base selama tidak ada Feline
+      // dalam radius 5 petak dari markas. Jarak korban tidak menjadi alasan
+      // untuk menunggu; keselamatan rute dan area korban dievaluasi saat bergerak.
+      const rescueReady=
+        isSelectedRescuer &&
+        baseFD>5;
+
+      const cakeRunnerReady=selectedCakeRunner===p;
+      const want=
+        !activeOutside &&
+        (
+          rescueReady ||
+          cakeRunnerReady ||
+          moreCake(p) ||
+          (S.round<=2 && S.delivered<S.need)
+        );
+
+      if(want){
         p.inb=false;
         log('🏠 '+p.name+' keluar dari Markas.');
       }else{
         p.pre=0;
-        if(p.role=='Engineer'){const a=acts(p)[0];if(a)a.run()}
-        log('🏠 '+p.name+' bertahan di Markas.');
+        if(p.role=='Engineer'){
+          const a=acts(p)[0];
+          if(a)a.run();
+        }
+
+        if(downed.length && isSelectedRescuer && baseFD<=5){
+          log('🏠 '+p.name+' menunggu: Feline masih dekat Markas.');
+        }else{
+          log('🏠 '+p.name+' bertahan di Markas.');
+        }
         return false;
       }
+
     }else{
       S.phase='base';
       return true;
@@ -760,7 +890,7 @@ function startTurn(){
   return !S.over;
 }
 
-function capture(f){S.P.forEach(r=>{if(r.team=='R'&&(!r.pg||r.sb)&&!r.done&&!r.inb&&r.x==f.x&&r.y==f.y){if(r.sb){const q=r.sb;r.sb=null;q.pg=true;q.ctl=null;q.ai=q.ai0;log('🐱 '+f.name+' menangkap tubuh '+r.name+'! Roh terputus.');return}if(r.role=='Knight'&&r.sh!=S.round){r.sh=S.round;if(rnd(6)<=3){log('🛡 '+r.name+' menangkis '+f.name+' (Shield)!');return}}if(r.role=='Wrestler'&&(r.dk||{})[f.id]!=S.round){duel(r,f);return}if(evade(r,f))return;r.pg=true;log('🐱 '+f.name+' menangkap '+r.name+'!')}});win()}
+function capture(f){S.P.forEach(r=>{if(r.team=='R'&&(!r.pg||r.sb)&&!r.done&&!r.inb&&r.x==f.x&&r.y==f.y){if(r.sb){const q=r.sb;r.sb=null;q.pg=true;q.ctl=null;q.ai=q.ai0;log('🐱 '+f.name+' menangkap tubuh '+r.name+'! Roh terputus.');return}if(r.role=='Knight'&&r.sh!=S.round){r.sh=S.round;if(rnd(6)<=3){log('🛡 '+r.name+' menangkis '+f.name+' (Shield)!');return}}if(r.role=='Wrestler'&&(r.dk||{})[f.id]!=S.round){duel(r,f);return}if(evade(r,f))return;r.pg=true;adaptiveRecord('capture',r.x,r.y,{tunnel:ch(r.x,r.y)==='T',maidKitten:S.P.some(z=>z.team==='F'&&!z.done&&(z.role==='Maid'||z.role==='Kitten'))});log('🐱 '+f.name+' menangkap '+r.name+'!')}});win()}
 function flee(r,f,n=3){for(let i=0;i<n;i++){const m=DIRS.map(([a,b])=>({x:r.x+a,y:r.y+b})).filter(m=>passable(r,m.x,m.y)&&!(m.x==f.x&&m.y==f.y)).sort((a,b)=>(Math.abs(b.x-f.x)+Math.abs(b.y-f.y))-(Math.abs(a.x-f.x)+Math.abs(a.y-f.y)));if(m[0]){r.x=m[0].x;r.y=m[0].y}}}
 function los(p,n){const o=[];for(const[a,b]of DIRS)for(let i=1;i<=n;i++){const x=p.x+a*i,y=p.y+b*i,d=doorAt(x,y);if(ch(x,y)=='#'||d&&!d.o||p.team=='F'&&ch(x,y)=='T')break;S.P.forEach(q=>{if(q!==p&&!q.done&&q.x==x&&q.y==y)o.push(q)})}return o}
 function acts(p){if(p.pg||p.stun>0||(p.inb&&p.role!='Engineer')||p.seal)return[];const o=[],R=p.role,P=(w,l,run)=>o.push({w:R=='Engineer'&&w=='a'?'k':w,label:l,run,tp:/Teleport/.test(l)}),E=t=>t.team=='R'&&!t.pg&&!t.inb,L=n=>los(p,n);
@@ -873,6 +1003,194 @@ function drawTraps(){TR.forEach(([x,y])=>{const off=S&&S.off.includes(x+','+y),a
 function fdist(){const F=S.P.filter(f=>f.team=='F'),k=F.map(f=>f.x+','+f.y+f.role).join('|')+(S.patch?S.patch.size:0)+S.doors.map(d=>d.o?1:0).join('');if(S._fk===k&&S._fd)return S._fd;S._fk=k;return S._fd=fdist0(F)}
 function fdist0(F){return F.length?bfs(F.map(f=>[f.x,f.y]),F[0]):Array.from({length:N},()=>Array(N).fill(1e9))}
 function threatDist(){const F=S.P.filter(f=>f.team=='F'&&!f.pg&&!f.done&&(f.stun||0)<=0&&!(tlocked(f.x,f.y)&&ch(f.x,f.y)=='T'));const k='th|'+F.map(f=>f.x+','+f.y+f.role).join('|')+(S.patch?S.patch.size:0)+S.doors.map(d=>d.o?1:0).join('');if(S._thk===k&&S._thd)return S._thd;S._thk=k;return S._thd=fdist0(F)}
+
+function strategicMovePenalty(p,m,FDm){
+  if(p.team!='R')return 0;
+
+  const fDist=FDm[m.y]?.[m.x]??99;
+  let penalty=0;
+
+  // 1. Hindari posisi dengan pilihan gerak yang terlalu sedikit.
+  // Ini hanya menghitung ruang gerak berikutnya, bukan menjalankan langkah.
+  const exits=DIRS.filter(([dx,dy])=>
+    passable(p,m.x+dx,m.y+dy)
+  ).length;
+
+  if(exits===0)penalty+=3.5;
+  else if(exits===1)penalty+=1.5;
+
+  // 2. Posisi yang dekat Feline lebih berisiko,
+  // terutama ketika Rodent sedang membawa Cake.
+  if(p.cake){
+    if(fDist<=2)penalty+=5;
+    else if(fDist<=4)penalty+=2;
+  }else{
+    if(fDist<=1)penalty+=3;
+    else if(fDist<=2)penalty+=1.5;
+  }
+
+  // 3. Jangan memilih posisi yang justru mendekati Feline
+  // jika ada alternatif yang lebih aman.
+  const currentFD=FDm[p.y]?.[p.x]??99;
+  if(fDist<currentFD){
+    if(p.cake)penalty+=2;
+    else penalty+=0.75;
+  }
+
+  return penalty;
+}
+
+
+function carrierLookaheadPenalty(p, firstMove, D, FDm){
+  if(p.team!='R'||!p.cake)return 0;
+
+  const INF=1e9;
+  const current=D[firstMove.y]?.[firstMove.x]??INF;
+
+  if(current>=INF)return 0;
+
+  // Periksa pilihan langkah berikutnya dari posisi kandidat.
+  // Posisi pemain asli tidak dipindahkan.
+  const next=DIRS.map(([dx,dy])=>({
+    x:firstMove.x+dx,
+    y:firstMove.y+dy
+  })).filter(m=>
+    m.x>=0&&m.x<N&&
+    m.y>=0&&m.y<N&&
+    passable(p,m.x,m.y)&&
+    !(m.x==p.x&&m.y==p.y)
+  );
+
+  if(!next.length)return 3;
+
+  const trapRisk=(x,y)=>{
+    const key=x+','+y;
+
+    const active=
+      TR.some(t=>t[0]==x&&t[1]==y)&&
+      !S.off.includes(key)&&
+      !trapCD(x,y)&&
+      !(S.hk||[]).some(h=>h.k==key&&S.round<h.r);
+
+    // Jebakan tetap boleh dilewati jika jalurnya menguntungkan.
+    return active?1.8:0;
+  };
+
+  const felineRisk=(x,y)=>{
+    const f=FDm[y]?.[x]??99;
+
+    // Risiko besar hanya jika benar-benar dekat.
+    // Jangan membuat Carrier panik hanya karena Feline masih jauh.
+    if(f<=1)return 5;
+    if(f<=2)return 3;
+    if(f<=3)return 1.2;
+
+    return 0;
+  };
+
+  // Evaluasi maksimal 4 langkah lanjutan terbaik.
+  const candidates=next.map(m=>{
+    const distance=D[m.y]?.[m.x]??INF;
+
+    return{
+      m,
+      score:
+        distance+
+        trapRisk(m.x,m.y)+
+        felineRisk(m.x,m.y)
+    };
+  })
+  .filter(o=>o.score<INF)
+  .sort((a,b)=>a.score-b.score)
+  .slice(0,4);
+
+  if(!candidates.length)return 3;
+
+  const best=candidates[0];
+
+  // Bandingkan kelanjutan langkah dengan progres normal.
+  // Jika langkah pertama menghasilkan posisi yang bagus untuk
+  // langkah berikutnya, penalti menjadi kecil.
+  const expected=current-1;
+
+  let penalty=(best.score-expected)*0.65;
+
+  // Hindari pengaruh berlebihan terhadap keputusan utama.
+  penalty=Math.max(-1.5,Math.min(4,penalty));
+
+  // Risiko pada petak yang langsung dimasuki.
+  penalty+=trapRisk(firstMove.x,firstMove.y)*0.65;
+  penalty+=felineRisk(firstMove.x,firstMove.y)*0.5;
+
+  return penalty;
+}
+
+
+
+function makeLookaheadSnapshot(p){
+  return {
+    actor:{id:p.id,team:p.team,role:p.role,x:p.x,y:p.y,cake:!!p.cake,key:!!p.key},
+    players:S.P.map(q=>({id:q.id,team:q.team,role:q.role,x:q.x,y:q.y,pg:!!q.pg,inb:!!q.inb,done:!!q.done,stun:q.stun||0,cake:!!q.cake,key:!!q.key})),
+    last:S.last?{x:S.last.x,y:S.last.y}:null,
+    steps:S.steps,over:S.over,delivered:S.delivered,need:S.need,
+    doors:(S.doors||[]).map(d=>({x:d.x,y:d.y,o:!!d.o})),
+    off:(S.off||[]).slice(),hk:(S.hk||[]).map(h=>({k:h.k,r:h.r})),
+    tl:(S.tl||[]).map(t=>({s:Array.from(t.s||[]),r:t.r})),
+    patch:S.patch?Array.from(S.patch):[],round:S.round
+  };
+}
+function snapshotPassable(s,p,x,y){
+  if(x<0||y<0||x>=N||y>=N||ch(x,y)==='#')return false;
+  const c=ch(x,y),key=x+','+y;
+  if(c==='T')return p.team==='R'&&!(s.patch||[]).includes(key)&&!s.tl.some(t=>s.round<t.r&&t.s.includes(key));
+  if(c==='R')return p.team==='R'&&(p.cake||s.delivered>=s.need);
+  if(c==='F')return false;
+  const d=s.doors.find(d=>d.x==x&&d.y==y);
+  if(d&&!d.o)return p.team==='R'&&p.key;
+  return true;
+}
+function rolloutMovePenalty(p,firstMove,D,FDm,budget){
+  if(p.team!=='R')return 0;
+  const INF=1e9,started=lookaheadNow();
+  const finish=value=>{ADAPTIVE_MATCH.rollouts++;ADAPTIVE_MATCH.rolloutMs+=Math.max(0,lookaheadNow()-started);if(lookaheadNow()-started>(budget||10))ADAPTIVE_MATCH.budgetStops++;return value};
+  const snap=makeLookaheadSnapshot(p);
+  const sim={...snap.actor,x:firstMove.x,y:firstMove.y};
+  const firstD=D[firstMove.y]?.[firstMove.x]??INF;
+  if(firstD>=INF)return finish(0);
+  const trapRisk=(x,y)=>{
+    const key=x+','+y;
+    const active=TR.some(t=>t[0]===x&&t[1]===y)&&!snap.off.includes(key)&&!(snap.hk||[]).some(h=>h.k===key&&snap.round<h.r);
+    return active?2.1:0;
+  };
+  const risk=(x,y)=>{
+    const f=FDm[y]?.[x]??99;
+    return trapRisk(x,y)+(p.cake?(f<=1?5:f<=2?3:f<=4?1.4:0):(f<=1?2.2:f<=2?1.1:0))+adaptiveTilePenalty(x,y);
+  };
+  let frontier=[{x:sim.x,y:sim.y,score:firstD+risk(sim.x,sim.y)}];
+  let best=INF,expanded=0;
+  // Dua lapis ke depan, Top-3 per lapis; berhenti jika anggaran keputusan hampir habis.
+  for(let depth=0;depth<2;depth++){
+    const next=[];
+    for(const node of frontier){
+      if(lookaheadNow()-started>budget)break;
+      const moves=DIRS.map(([dx,dy])=>({x:node.x+dx,y:node.y+dy}))
+        .filter(m=>snapshotPassable(snap,sim,m.x,m.y)&&!(m.x===p.x&&m.y===p.y));
+      moves.sort((a,b)=>(D[a.y]?.[a.x]??INF)-(D[b.y]?.[b.x]??INF));
+      for(const m of moves.slice(0,3)){
+        const d=D[m.y]?.[m.x]??INF;if(d>=INF)continue;
+        const score=d+risk(m.x,m.y)+(depth?0.25:0);
+        next.push({x:m.x,y:m.y,score});expanded++;if(score<best)best=score;
+      }
+    }
+    next.sort((a,b)=>a.score-b.score);frontier=next.slice(0,3);
+    if(!frontier.length||lookaheadNow()-started>budget)break;
+  }
+  if(!expanded||best>=INF)return finish(1.8);
+  const penalty=Math.max(-1.25,Math.min(3.2,(best-(firstD-2))*0.38));
+  return finish(penalty+risk(firstMove.x,firstMove.y)*0.45);
+}
+function lookaheadNow(){return (typeof performance!=='undefined'&&performance.now)?performance.now():Date.now();}
+
 function startCtl(by,t,n){S.ctl={t,by,ss:S.steps,sl:S.last,sp:S.phase,sb:S.bonus,sc:S.cut};S.steps=n;S.last=null;S.phase='ctl';log('🎮 '+by.name+' mengendalikan '+t.name+' sejauh '+n+' langkah');drive()}
 function endCtl(){const c=S.ctl;S.ctl=null;S.steps=c.ss;S.last=c.sl;S.phase=c.sp;S.bonus=c.sb;S.cut=c.sc;log('🎮 Kendali '+c.t.name+' selesai.');if(c.al&&S.alq&&S.alq.length)return alarmNext();if(S.pend&&S.pend.length)return procPend();if(S.phase=='move')return after(S.P[S.cur]);drive()}
 function pickCtl(by,t){S.cpick=null;S.phase='roll';startCtl(by,t,rnd(6))}
@@ -942,6 +1260,7 @@ function nearestAdjOkCell(tx,ty,fromPt){
 function tpGood(p,c){
   if(!p||!Array.isArray(c)||c.length<2)return false;
   const x=+c[0],y=+c[1];
+  const started=lookaheadNow();
   if(!Number.isInteger(x)||!Number.isInteger(y)||x<0||x>=N||y<0||y>=N)return false;
   if(!passable(p,x,y))return false;
 
@@ -977,13 +1296,19 @@ function tpGood(p,c){
   }
 
   for(const t of goals){
+    if(lookaheadNow()-started>5)break;
     if(!t.length)continue;
     const D=bfs(t,p);
     const D2=bfs(t,{x,y});
     const dNow=D[p.y]?.[p.x]??1e9;
     const dNext=D2[y]?.[x]??1e9;
     if(dNow<1e8||dNext<1e8){
-      return dNext<dNow;
+      // Teleport memerlukan satu langkah untuk masuk ke Portal asal.
+      // Jadi tujuan baru harus menghemat lebih dari biaya masuk tersebut.
+      const threat=threatDist()[y]?.[x]??0;
+      const rolloutRisk=adaptiveTilePenalty(x,y)+(threat<=2?2.5:threat<=4?1:0);
+      const gain=dNow-(dNext+1)-rolloutRisk;
+      return gain>0.35&&lookaheadNow()-started<5;
     }
   }
   return false;
@@ -1005,6 +1330,8 @@ function aiPortal(p){
   }
   if(!safeP1.length)return null;
   safeP1.sort((a,b)=>b.safeScore-a.safeScore);
+  const portalBudgetStart=lookaheadNow();
+  const portalTop=safeP1.slice(0,8);
 
   const availCakes=S.cakes.filter(k=>!k.t).map(k=>[k.x,k.y]);
   const wantCake=!p.cake&&availCakes.length;
@@ -1015,7 +1342,8 @@ function aiPortal(p){
 
   const downAllies=S.P.filter(needsExternalRescue);
 
-  for(const s1 of safeP1){
+  for(const s1 of portalTop){
+    if(lookaheadNow()-portalBudgetStart>7)break;
     const p1=[s1.x,s1.y];
     const B=dmap({x:p1[0],y:p1[1]},n,true);
 
@@ -1028,7 +1356,7 @@ function aiPortal(p){
           }
         }
       }
-      if(bestCakeP2&&bestDist<=(DcCake[p.y]?.[p.x]??1e9))return [p1,bestCakeP2];
+      if(bestCakeP2&&bestDist+1<(DcCake[p.y]?.[p.x]??1e9))return [p1,bestCakeP2];
     }
 
     if(Dc){
@@ -1040,7 +1368,9 @@ function aiPortal(p){
           }
         }
       }
-      if(p2&&Dc[p2[1]][p2[0]]<=(Dc[p1[1]]?.[p1[0]]??1e9))return [p1,p2];
+      // Bandingkan dengan posisi Teleporter saat ini, bukan hanya Portal 1.
+      // Biaya masuk Portal adalah satu langkah; Portal hanya dipasang jika tetap menghemat.
+      if(p2&&Dc[p2[1]][p2[0]]+1<(Dc[p.y]?.[p.x]??1e9))return [p1,p2];
     }
 
     if(downAllies.length){
@@ -1059,21 +1389,19 @@ function aiPortal(p){
   // karena tidak menemukan pasangan yang memenuhi heuristik utama.
   // Pilih pasangan valid yang aman dan paling mendekatkan ke target.
   let fallback=null, fallbackScore=Infinity;
-  for(const s1 of safeP1){
+  const fallbackMap=Dc||DcCake||bfs([RB],p);
+  const fallbackBaseline=fallbackMap[p.y]?.[p.x]??1e9;
+  for(const s1 of portalTop){
+    if(lookaheadNow()-portalBudgetStart>9)break;
     const p1=[s1.x,s1.y];
     const B=dmap({x:p1[0],y:p1[1]},n,true);
     for(let y=0;y<N;y++){
       for(let x=0;x<N;x++){
         if(B[y][x]<=0||B[y][x]>n||!okCell(x,y)||(FD[y]?.[x]??0)<2)continue;
-        let score=0;
-        if(Dc) score=Dc[y]?.[x]??1e9;
-        else if(DcCake) score=DcCake[y]?.[x]??1e9;
-        else {
-          const DB=bfs([RB],{x,y});
-          score=DB[p.y]?.[p.x]??1e9;
-        }
-        // Sedikit preferensi untuk portal kedua yang lebih aman.
-        score-=Math.min(FD[y]?.[x]??0,8)*0.05;
+        const goalDist=fallbackMap[y]?.[x]??1e9;
+        // Jangan pasang portal yang tidak menghemat langkah setelah biaya masuk.
+        if(goalDist+1>=fallbackBaseline)continue;
+        let score=goalDist-Math.min(FD[y]?.[x]??0,8)*0.05+adaptiveTilePenalty(x,y);
         if(score<fallbackScore){
           fallbackScore=score;
           fallback=[p1,[x,y]];
@@ -1167,6 +1495,15 @@ function escortSpotsForCarrier(carrier){
   return cand.length?cand.slice(0,6).map(c=>[c.x,c.y]):baseGuardSpots();
 }
 
+const ROLE_TAGS = {
+  Carrier:['Thief','Rider','Teleporter','Survivor'],
+  Escort:['Rider','Knight','Whisperer','Soulmancer','Guardian','Wrestler','Cleric','Sheriff','Sweetheart','Engineer'],
+  Roamer:['Thief','Teleporter','Survivor','Knight','Whisperer','Soulmancer','Wrestler','Hacker'],
+  Control:['Engineer','Hacker'],
+  Rescue:['Cleric','Guardian','Sweetheart','Sheriff','Whisperer','Soulmancer','Rider','Knight','Wrestler','Engineer']
+};
+const hasRoleTag=(q,tag)=>!!(q&&ROLE_TAGS[tag]&&ROLE_TAGS[tag].includes(q.role));
+
 const ROLE_TASKS = {
   Thief: ['Carrier', 'Roamer'],
   Rider: ['Carrier', 'Escort'],
@@ -1197,6 +1534,32 @@ function needsExternalRescue(q){
   return true;
 }
 
+
+function rescueCapabilityScore(q){
+  if(!q||q.team!='R'||q.pg||q.inb||q.done||q.seal)return 0;
+
+  // Urutan prioritas khusus: Cleric dengan Blessing Resurrection aktif
+  // berada di atas Survivor; Survivor berada di atas Cleric normal.
+  // Tag Rescue tetap menjadi bonus lunak untuk kandidat lainnya.
+  const rescueTag=hasRoleTag(q,'Rescue');
+  if(q.role=='Cleric'&&q.buff==6){
+    const visibleDown=los(q,4+(q.buff==1?1:0)).filter(t=>
+      t.team=='R'&&!t.done&&!t.inb&&needsExternalRescue(t)
+    );
+    return 300+(visibleDown.length*15)+(rescueTag?12:0);
+  }
+  if(q.role=='Survivor')return 250+(rescueTag?12:0);
+  if(q.role=='Cleric'){
+    if(q.cd>0)return 100+(rescueTag?8:0);
+    const visibleDown=los(q,4).filter(t=>
+      t.team=='R'&&!t.done&&!t.inb&&needsExternalRescue(t)
+    );
+    return 150+(visibleDown.length*5)+(rescueTag?12:0);
+  }
+  return rescueTag?80:0;
+}
+
+
 function assignRodentTasks(){
   const R=S.P.filter(q=>q.team=='R'&&!q.done);
   const act=R.filter(q=>!q.pg&&!q.inb);
@@ -1213,6 +1576,13 @@ function assignRodentTasks(){
   const roleCan=(q,t)=>{const a=ROLE_TASKS[q.role];if(a&&a.length)return a.includes(t);const j=ROLE_JOB[q.role]||'escort';return ({carrier:'Carrier',roamer:'Roamer',escort:'Escort',control:'Control'})[j]===t};
   if(carrier)task[carrier.id]='Carrier';
 
+  // Emergency rescue: satu-satunya Rodent aktif tidak boleh terus
+  // terkunci pada tugas Roamer/KeyRunner saat ada kawan yang perlu ditolong.
+  if(act.length===1&&allDownPts.length&&!act[0].cake){
+    task[act[0].id]='Rescue';
+    rescuers.add(act[0].id);
+  }
+
   if(!cakeHeld&&S.delivered<S.need){
     if(!firstDoorOpen){
       // Start by converging on the closest reachable Key; closed Doors are impassable here.
@@ -1223,6 +1593,7 @@ function assignRodentTasks(){
       let opener=act.filter(q=>q.key).sort((a,b)=>dpath(closed.map(d=>[d.x,d.y]),a)-dpath(closed.map(d=>[d.x,d.y]),b))[0]||null;
       if(!opener&&chosen)opener=nearest(act,[chosen])[0]||null;
       for(const q of act){
+        if(act.length===1&&allDownPts.length&&!q.cake){task[q.id]='Rescue';continue;}
         if(opener&&q===opener){task[q.id]='DoorOpener';claim.key.add(q.id)}
         else task[q.id]='KeyRunner';
       }
@@ -1242,11 +1613,15 @@ function assignRodentTasks(){
       let roamer=null;
       if(closed.length&&ks.length&&act.length>1){
         const pool=act.filter(q=>q!==cakeRunner&&!q.cake);
-        roamer=pool.find(q=>q.id===S.roamerId)||null;
-        if(!roamer){
-          const native=pool.filter(q=>q.role=='Roamer'||roleCan(q,'Roamer'));
-          roamer=nearest(native.length?native:pool,ks)[0]||null;
-        }
+        // Prioritaskan pemegang kunci, lalu pertahankan Roamer sebelumnya.
+// Knight yang memiliki kemampuan Roamer tidak boleh dialihkan ke Escort
+// selama objektif kunci kedua masih aktif.
+roamer=pool.find(q=>q.key)||pool.find(q=>q.id===S.roamerId)||null;
+
+if(!roamer){
+  const native=pool.filter(q=>q.role=='Roamer'||roleCan(q,'Roamer'));
+  roamer=nearest(native.length?native:pool,ks)[0]||null;
+}
         if(roamer){S.roamerId=roamer.id;task[roamer.id]='Roamer';}
       }else if(!closed.length){S.roamerId=null;}
       if(cakeRunner){task[cakeRunner.id]='Cake';claim.cake.add(cakeRunner.id)}
@@ -1262,18 +1637,36 @@ function assignRodentTasks(){
     // Keep one Roamer assigned to the second Key even after Cake is held.
     // Rescue priority is decided by the Key distance in targets(): >12 steps.
     let roamer=null;
-    if(closed.length&&(ks.length||act.some(q=>q.key&&!q.cake))){
+    // Roamer hanya aktif sampai seluruh Pintu (termasuk Pintu kedua) terbuka.
+    if(closed.length&&S.doors.some(d=>!d.o)&&(ks.length||act.some(q=>q.key&&!q.cake))){
       const pool=act.filter(q=>q!==carrier&&!q.cake);
       // Keep the same Roamer committed until the second Door is opened.
       // This also works when every other Rodent has already entered Base.
-      roamer=pool.find(q=>q.id===S.roamerId)||pool.find(q=>q.key)||null;
+      // Pemegang kunci harus menjadi Roamer agar tidak kehilangan momentum membuka pintu.
+      // Jika belum ada pemegang kunci, pertahankan Roamer sebelumnya.
+      roamer=pool.find(q=>q.key)||pool.find(q=>q.id===S.roamerId)||null;
       if(!roamer){
         const native=pool.filter(q=>q.role=='Roamer'||roleCan(q,'Roamer'));
         roamer=nearest(native.length?native:pool,ks)[0]||null;
       }
       if(roamer){S.roamerId=roamer.id;task[roamer.id]='Roamer';}
     }else if(!closed.length){S.roamerId=null;}
-    for(const q of act){if(q!==carrier&&q!==roamer)task[q.id]='Rescue';}
+    for(const q of act){
+      if(q===carrier||q===roamer)continue;
+      if(allDownPts.length){
+        task[q.id]='Rescue';
+      }else{
+        task[q.id]=roleCan(q,'Escort')?'Escort':
+          (roleCan(q,'Control')?'Control':'Escort');
+      }
+    }
+  }
+  // Re-assert emergency rescue after normal Cake/Key assignment so it cannot
+  // be overwritten by the ordinary objective allocator.
+  if(act.length===1&&allDownPts.length&&!act[0].cake){
+    task[act[0].id]='Rescue';
+    rescuers.add(act[0].id);
+    claim.rescue.add(act[0].id);
   }
   // If several Rodents are assigned to Cake, one may briefly rescue a nearby
   // downed ally before continuing to Cake. Choose the Cake runner farthest from Cake.
@@ -1290,7 +1683,30 @@ function assignRodentTasks(){
   if(allDownPts.length&&act.length&&(firstDoorOpen||cakeHeld)){
     const protectedRunner=cakeHeld?null:(act.find(q=>task[q.id]=='Cake')||act[0]);
     const pool=act.filter(q=>q!==carrier&&q!==protectedRunner&&!q.cake&&task[q.id]!='DoorOpener'&&task[q.id]!='Roamer'&&task[q.id]!='KeyRunner'&&!rescuers.has(q.id));
-    pool.sort((a,b)=>((a.role=='Cleric'||isEscortOrRoamerRole(a.role))?0:1)-((b.role=='Cleric'||isEscortOrRoamerRole(b.role))?0:1)||dpath(allDownPts,a)-dpath(allDownPts,b)).forEach(q=>{rescuers.add(q.id);claim.rescue.add(q.id)});
+    
+pool.sort((a,b)=>{
+  const scoreA=rescueCapabilityScore(a);
+  const scoreB=rescueCapabilityScore(b);
+
+  // Kemampuan penyelamatan didahulukan.
+  if(scoreA!==scoreB)return scoreB-scoreA;
+
+  // Jika kemampuan setara, pilih yang lebih dekat.
+  const distA=dpath(allDownPts,a);
+  const distB=dpath(allDownPts,b);
+
+  if(distA!==distB)return distA-distB;
+
+  // Jika masih setara, pilih yang lebih aman dari Feline.
+  const safeA=FD[a.y]?.[a.x]??0;
+  const safeB=FD[b.y]?.[b.x]??0;
+
+  return safeB-safeA;
+}).forEach(q=>{
+  rescuers.add(q.id);
+  claim.rescue.add(q.id);
+});
+
   }
   // Remove manual orders as soon as their objective is objectively complete
   // or no longer exists, so the selector cannot keep advertising stale tasks.
@@ -1320,6 +1736,32 @@ function assignRodentTasks(){
     if(reserved.Rescue){
       for(const q of aiAct)if(task[q.id]=='Rescue'&&!reserved.Roamer)task[q.id]=(!cakeHeld&&cs.length)?'Cake':(closed.length&&ks.length?'Roamer':'Escort');
     }
+  }
+
+  // RESCUE SLOT: hanya satu Rodent aktif yang boleh memegang tugas Rescue.
+  // Cleric dengan Blessing Resurrection aktif > Survivor > Cleric normal > tag Rescue.
+  if(allDownPts.length&&act.length&&(firstDoorOpen||cakeHeld||act.length===1)){
+    const eligible=act.filter(q=>!q.cake&&q!==carrier&&task[q.id]!='Roamer'&&
+      task[q.id]!='DoorOpener'&&task[q.id]!='KeyRunner');
+    eligible.sort((a,b)=>{
+      const sa=rescueCapabilityScore(a),sb=rescueCapabilityScore(b);
+      if(sa!==sb)return sb-sa;
+      const da=dpath(allDownPts,a),db=dpath(allDownPts,b);
+      if(da!==db)return da-db;
+      return (FD[b.y]?.[b.x]??0)-(FD[a.y]?.[a.x]??0);
+    });
+    const chosen=eligible[0]||null;
+    rescuers.clear();claim.rescue.clear();
+    for(const q of act){
+      if(task[q.id]=='Rescue'){
+        task[q.id]=q===chosen?'Rescue':(q===carrier?'Carrier':
+          (q.id===S.roamerId?'Roamer':(cakeHeld?(roleCan(q,'Control')?'Control':'Escort'):
+          (firstDoorOpen&&cs.length?'Cake':(closed.length&&ks.length?'KeyRunner':'Escort')))));
+      }
+    }
+    if(chosen){task[chosen.id]='Rescue';rescuers.add(chosen.id);claim.rescue.add(chosen.id);}
+  }else{
+    rescuers.clear();claim.rescue.clear();
   }
   return{task,claim,cs,ks,down:allDownPts,carrier,soloActWithDown:act.length===1&&allDownPts.length>0,rescuers,firstDoorOpen,cakeHeld};
 }
@@ -1366,12 +1808,44 @@ function targets(p){
   const carrier=raw.carrier;
   const closed=S.doors.filter(d=>!d.o);
   const push=(a)=>{if(a&&a.length)T.push(a.filter(valid))};
-  const pushPortal=()=>{if(S.portal){const pts=S.portal.c.filter((c,i)=>valid(c)&&tpGood(p,S.portal.c[1-i]));if(pts.length)push(pts)}};
+  const pushPortal=()=>{
+    if(!S.portal||!Array.isArray(S.portal.c)||S.portal.c.length!==2)return;
+    const options=S.portal.c.map((entry,i)=>{
+      const exit=S.portal.c[1-i];
+      if(!valid(entry)||!tpGood(p,exit))return null;
+      const walk=(bfs([entry],p)[p.y]?.[p.x]??1e9);
+      if(walk>=1e8)return null;
+      const exitThreat=threatDist()[exit[1]]?.[exit[0]]??0;
+      return{entry,walk,exitThreat};
+    }).filter(Boolean);
+    if(!options.length)return;
+    // Masuk melalui portal yang paling dekat; endpoint seberang hanya tujuan teleport.
+    options.sort((a,b)=>a.walk-b.walk||b.exitThreat-a.exitThreat);
+    push([options[0].entry]);
+  };
   const nearestDoor=()=>{
     if(!closed.length)return null;
     return closed.map(d=>({d,dist:(bfs([[d.x,d.y]],p)[p.y]?.[p.x]??1e9)})).sort((a,b)=>a.dist-b.dist)[0].d;
   };
   const door=nearestDoor();
+  const keyDoor=()=>{
+    if(!S.keyDoorTargets)S.keyDoorTargets={};
+    if(!p.key||!closed.length){delete S.keyDoorTargets[p.id];return door;}
+    const saved=S.keyDoorTargets[p.id];
+    let chosen=saved?closed.find(d=>d.x===saved[0]&&d.y===saved[1]):null;
+    if(!chosen){
+      const FD=threatDist();
+      const ranked=closed.map(d=>{
+        const dist=bfs([[d.x,d.y]],p)[p.y]?.[p.x]??1e9;
+        const f=FD[d.y]?.[d.x]??0;
+        const risk=f<3?40:f<5?18:f<7?7:0;
+        return{d,score:dist+risk,dist};
+      }).filter(o=>o.dist<1e8).sort((a,b)=>a.score-b.score);
+      chosen=ranked[0]?.d||door;
+      if(chosen)S.keyDoorTargets[p.id]=[chosen.x,chosen.y];
+    }
+    return chosen;
+  };
   const doorApproach=()=>{
     if(!door)return [];
     const cells=[];
@@ -1379,16 +1853,38 @@ function targets(p){
     return cells;
   };
   const rescueAllowed=(raw.rescuers.has(p.id)||task=='Rescue')&&!p.cake;
-  const survivorRescuePriority=p.role=='Survivor'&&!p.seal&&rescueAllowed;
-  // Use an already-summoned Portal before considering ordinary walking goals,
-  // provided its destination is safer and strictly shortens the current task.
+  // Setelah semua Cake disetor, Rodent aktif wajib kembali ke Markas.
+  // Rescue hanya didahulukan bila ada Rodent Pingsan dan unit ini ditugaskan menolong.
+  if(S.delivered>=S.need){
+    if(rescueAllowed&&down.length)push(down);
+    else push(base);
+    return T.filter(a=>a.length);
+  }
+
+  // Sebelum Cake selesai, pemegang Key tetap wajib membuka Door.
+  // Setelah Cake selesai, Rescue di atas selalu menang prioritas.
+  if(p.key&&closed.length){
+    const kd=keyDoor();
+    if(kd){push([[kd.x,kd.y]]);return T.filter(a=>a.length)}
+  }
+
+  // Portal dipertimbangkan setelah prioritas Rescue pasca-Cake selesai.
+  // Dengan begitu portal tidak menyela tugas penyelamatan terakhir.
   pushPortal();
+
   // A Roamer's second-Key assignment is a committed objective, not a soft
   // preference: pursue the nearest reachable remaining Key while its tile is
   // more than 12 path steps from every Feline. Do this before generic rescue
   // diversion so unrelated downed allies cannot distract a safe KeyRunner.
   if(task=='Roamer'&&closed.length&&!p.cake){
-    if(p.key&&door){push([[door.x,door.y]]);return T.filter(a=>a.length)}
+    if(p.key){
+  const kd=keyDoor();
+
+  if(kd){
+    push([[kd.x,kd.y]]);
+    return T.filter(a=>a.length);
+  }
+}
     const safeKeys=ks.map(k=>({k,d:(bfs([k],p)[p.y]?.[p.x]??1e9),f:threatDist()[k[1]]?.[k[0]]??0}))
       .filter(o=>o.d<1e8&&o.f>12).sort((a,b)=>a.d-b.d);
     if(!p.key&&safeKeys.length){push([safeKeys[0].k]);return T.filter(a=>a.length)}
@@ -1400,19 +1896,12 @@ function targets(p){
       return T.filter(a=>a.length);
     }
   }
-  // Once the required Cake delivery is complete, all remaining active
-  // Rodents abandon Key/Cake objectives and focus only on rescuing allies.
-  if(S.delivered>=S.need){
-    if(rescueAllowed&&down.length)push(down);
-    else if(down.length)push(down);
-    return T.filter(a=>a.length);
-  }
+  
   if(rescueAllowed&&down.length){
-    // Survivor yang ditugaskan menyelamatkan mengabaikan ancaman jarak Feline,
-    // tetapi tetap tunduk pada Seal.
-    if(survivorRescuePriority){push(down);return T.filter(a=>a.length)}
+    // Mulai bergerak menuju korban aman meskipun masih jauh.
+    // wmap akan memilih jalur yang menghindari Feline selama perjalanan.
     const safeTargets=down.filter(pt=>(threatDist()[pt[1]]?.[pt[0]]??0)>=6);
-    if(safeTargets.length&&(bfs(safeTargets,p)[p.y]?.[p.x]??1e9)<=4){push(safeTargets);return T.filter(a=>a.length)}
+    if(safeTargets.length){push(safeTargets);return T.filter(a=>a.length)}
   }
   // If another Rodent holds a Key, route through that teammate only when the
   // remaining roll is sufficient to take the Key and reach a closed Door.
@@ -1436,6 +1925,42 @@ function targets(p){
   }
   if(p.cake||raw.cakeHeld){
     if(p.cake){
+
+      // Carrier dapat membantu mengambil Key kedua jika Roamer terlalu jauh.
+      // Tugas Roamer tidak dihapus atau dipindahkan.
+      if(p.cake && !p.key && closed.length && ks.length){
+        const keyRunner=S.P.find(q=>
+          q.team=='R' &&
+          !q.done &&
+          !q.pg &&
+          !q.inb &&
+          q.id!==p.id &&
+          (raw.task[q.id]=='Roamer'||raw.task[q.id]=='KeyRunner')
+        );
+
+        if(keyRunner && !keyRunner.key){
+          const FD=threatDist();
+
+          const candidates=ks.map(k=>({
+            k,
+            carrierDist:bfs([k],p)[p.y]?.[p.x]??1e9,
+            roamerDist:bfs([k],keyRunner)[keyRunner.y]?.[keyRunner.x]??1e9,
+            felineDist:FD[k[1]]?.[k[0]]??0
+          }))
+          .filter(o=>
+            o.carrierDist<1e8 &&
+            o.felineDist>12 &&
+            o.roamerDist-o.carrierDist>=5
+          )
+          .sort((a,b)=>a.carrierDist-b.carrierDist);
+
+          if(candidates.length){
+            push([candidates[0].k]);
+            return T.filter(a=>a.length);
+          }
+        }
+      }
+
       const DB=bfs(base,p),dNow=DB[p.y]?.[p.x]??1e9,FD=threatDist();
       const safeOnRoute=down.filter(pt=>{const d1=bfs([pt],p)[p.y]?.[p.x]??1e9;const d2=bfs(base,{x:pt[0],y:pt[1]})[pt[1]]?.[pt[0]]??1e9;return d2<1e8&&(FD[pt[1]]?.[pt[0]]??0)>=4&&(d1<=5||d1+d2<=dNow+0.5)});
       if(safeOnRoute.length)push(safeOnRoute);
@@ -1464,34 +1989,26 @@ function targets(p){
       }
       push(base);return T.filter(a=>a.length)
     }
-    // Non-carriers returning while Cake is held should not walk past a safe,
-    // nearby downed ally on their route to Base. This applies even when their
-    // assigned task is not Rescue (for example, a Thief or Roamer).
-    if(raw.cakeHeld&&!p.cake){
-      const FD=threatDist();
-      const baseMap=bfs(base,p),dNow=baseMap[p.y]?.[p.x]??1e9;
-      const onReturnRoute=down.filter(pt=>{
-        const d1=bfs([pt],p)[p.y]?.[p.x]??1e9;
-        const d2=bfs(base,{x:pt[0],y:pt[1]})[pt[1]]?.[pt[0]]??1e9;
-        return d1<=4&&d2<1e8&&d1+d2<=dNow+0.5&&(FD[pt[1]]?.[pt[0]]??0)>=6;
-      });
-      if(onReturnRoute.length)push(onReturnRoute);
-      // Keep the Roamer's second-Key decision active after Cake pickup.
-      // Other non-carriers follow their Rescue assignment, then return to Base.
-      if(task!='Roamer'){
-        if(rescueAllowed)push(down);
-        if(closed.length&&p.key)push(closed.map(d=>[d.x,d.y]));
-        push(base);return T.filter(a=>a.length);
+    // Cake sudah dipegang Rodent aktif: non-carrier segera pulang aman.
+    // Tidak ada escort-follow, staging, atau eksplorasi petak samping.
+    // Rescue hanya menyela bila ada target Pingsan; Roamer tetap menyelesaikan Key/Pintu kedua.
+    if(raw.cakeHeld&&!p.cake&&task!='Roamer'){
+      if(rescueAllowed&&down.length)push(down);
+      if(p.key&&closed.length){
+        const kd=keyDoor();
+        if(kd){push([[kd.x,kd.y]]);return T.filter(a=>a.length)}
       }
+      push(base);
+      return T.filter(a=>a.length);
     }
-    if(closed.length&&p.key)push(closed.map(d=>[d.x,d.y]));
+    if(p.key){const kd=keyDoor();if(kd)push([[kd.x,kd.y]]);}
     if(task!='Roamer'){
       push(base);return T.filter(a=>a.length);
     }
   }
   if(task=='KeyRunner'){
     if(!p.key&&ks.length)push([nearest(ks,p)]);
-    if(p.key&&door)push([[door.x,door.y]]);
+    if(p.key){const kd=keyDoor();if(kd)push([[kd.x,kd.y]]);}
     if(!p.key&&door)push(doorApproach());
     return T.filter(a=>a.length);
   }
@@ -1503,11 +2020,13 @@ function targets(p){
   };
   if(task=='DoorOpener'){
     if(!p.key){const k=reachableKeyTarget();if(k){push([k]);return T.filter(a=>a.length)}}
-    if(p.key&&door)push([[door.x,door.y]]);
+    if(p.key){const kd=keyDoor();if(kd)push([[kd.x,kd.y]]);}
     if(!p.key&&door)push(doorApproach());
     return T.filter(a=>a.length);
   }
   if(task=='Roamer'){
+    // Setelah seluruh Pintu terbuka, tugas Roamer selesai: langsung pulang.
+    if(!closed.length||S.doors.every(d=>d.o)){push(base);return T.filter(a=>a.length)}
     // After Cake pickup, keep pursuing Key 2 while it is within 12 path steps.
     // A farther Key is also worth pursuing when it is closer to this Roamer
     // than the Base-to-open-Door return route, provided no Feline is within
@@ -1524,7 +2043,7 @@ function targets(p){
       if(keyDistance>12&&!keyWorthTheDetour){push(down);return T.filter(a=>a.length)}
     }
     if(!p.key){const k=reachableKeyTarget();if(k){push([k]);return T.filter(a=>a.length)}}
-    if(p.key&&door)push([[door.x,door.y]]);
+    if(p.key){const kd=keyDoor();if(kd)push([[kd.x,kd.y]]);}
     if(!p.key&&door)push(doorApproach());
     // Once no further key/door task exists, rejoin the Cake objective.
     if(cs.length)push([nearest(cs,p)]);
@@ -1555,16 +2074,22 @@ function bestRodentAct(p,list){
   const actCount=S.P.filter(r=>r.team=='R'&&!r.pg&&!r.inb&&!r.done).length;
   const hasDown=S.P.some(r=>r.team=='R'&&r.pg&&!r.done&&!r.sw);
   const soloRescue=actCount===1&&hasDown;
+  const rescueTagged=hasRoleTag(p,'Rescue');
+  const taskNow=assignRodentTasks().task[p.id]||'';
   const scored=list.map(a=>{
     let s=0;
     const lbl=a.label||'';
-    if(/Teleport/.test(lbl))s+=160;
+    if(/Teleport/.test(lbl))s+=160+(taskNow==='Carrier'||taskNow==='Roamer'?12:0);
     else if(/🌀 Portal/.test(lbl))s+=220;
-    else if(/Bangkitkan semua/.test(lbl))s+=150;
-    else if(/Bangkitkan/.test(lbl))s+=120;
+    else if(/Bangkitkan semua/.test(lbl))s+=150+(rescueTagged?18:0);
+    else if(/Bangkitkan/.test(lbl))s+=120+(rescueTagged?18:0);
     else if(/Duel|Sword|Bow|Tembak/.test(lbl))s+=(soloRescue?25:75);
     else if(/Retas Terowongan/.test(lbl))s+=(soloRescue?-40:(hasMaidOrKittenFeline()?115:65));
-    else if(/Retas Pintu/.test(lbl))s+=70;
+    else if(/Retas Pintu/.test(lbl)){
+      const d=(lbl.match(/\((\d+),(\d+)\)/)||[]);
+      const door=d.length?S.doors.find(v=>v.x==+d[1]&&v.y==+d[2]):null;
+      s+=70+(door?Math.min(18,Math.max(0,8-(bfs([[door.x,door.y]],p)[p.y]?.[p.x]??8))*2):0);
+    }
     else if(/Retas Jebakan|Matikan jebakan/.test(lbl))s+=(soloRescue?-30:70);
     else if(/Pilih .* jadi Partner/.test(lbl)){
       if(/Cleric|Engineer|Hacker|Guardian|Rider|Thief/.test(lbl))s+=65;
@@ -1572,10 +2097,11 @@ function bestRodentAct(p,list){
     }
     else if(/Bawa /.test(lbl)){
       const carrier=S.P.find(q=>q.team=='R'&&q.cake&&!q.pg&&!q.inb);
-      if(carrier&&FD[p.y]?.[p.x]>=4)s+=45;
+      if(carrier&&FD[p.y]?.[p.x]>=4)s+=45+(hasRoleTag(p,'Escort')?8:0);
       else s-=30;
     }
     else if(/Portal/.test(lbl))s+=85;
+    if(/Portal/.test(lbl))s+=Math.max(0,8-adaptiveTilePenalty(p.x,p.y)*4);
     return{a,s};
   }).sort((x,y)=>y.s-x.s);
   return scored[0].a;
@@ -2057,7 +2583,7 @@ function wmap(src,p){
       // A Cake carrier must not gamble on a short route through a Feline's
       // threat zone. Only consider a close pass when the Feline is 1-2 steps
       // ahead and the current roll is 6; even then it remains costly.
-      let pen=0;
+      let pen=adaptiveTilePenalty(X,Y);
       if(!inSafeTun){
         if(p.cake){
           if(felineAhead(X,Y)&&f<=2)pen=22;
@@ -2088,7 +2614,9 @@ function nextTurnRodentIds(){
 }
 function engTrap(p){
   const cap=1+(p.buff==2);
-  if(S.off.length>=cap)return null;
+
+// Jika kapasitas penuh, Engineer tetap boleh memilih Trap baru.
+// Callback aksi akan mengaktifkan kembali Trap nonaktif yang paling lama.
   const {task,cs,ks}=assignRodentTasks();
   const basePt=[RB];
   const nextOrder=nextTurnRodentIds();
@@ -2096,21 +2624,91 @@ function engTrap(p){
   if(!activeR.length)return null;
 
   const priorityRodents=activeR.slice().sort((a,b)=>{
-    const rankA=(a.cake?0:(task[a.id]=='Carrier'?1:(task[a.id]=='Escort'?2:(task[a.id]=='Control'?3:4))))*20+(nextOrder.indexOf(a.id)>=0?nextOrder.indexOf(a.id):10);
-    const rankB=(b.cake?0:(task[b.id]=='Carrier'?1:(task[b.id]=='Escort'?2:(task[b.id]=='Control'?3:4))))*20+(nextOrder.indexOf(b.id)>=0?nextOrder.indexOf(b.id):10);
-    return rankA-rankB;
-  });
+  const getPriority=q=>{
+    if(q.cake||task[q.id]=='Carrier')return 0;
+    if(task[q.id]=='Roamer')return 1;
+    if(task[q.id]=='Escort')return 2;
+    if(task[q.id]=='Control')return 3;
+    if(task[q.id]=='Rescue')return 4;
+    return 5;
+  };
 
-  const routePaths=[];
-  for(const r of priorityRodents){
-    const goalSrc=r.cake?basePt:(cs.length?cs:(ks.length?ks:basePt));
-    const DGoal=bfs(goalSrc,r);
-    const dStart=DGoal[r.y]?.[r.x]??1e9;
-    if(dStart>=1e8)continue;
-    const DFromR=dmap(r,14,true);
-    routePaths.push({r,DGoal,DFromR,dStart});
+  const rankA=getPriority(a)*20+
+    (nextOrder.indexOf(a.id)>=0?nextOrder.indexOf(a.id):10);
+
+  const rankB=getPriority(b)*20+
+    (nextOrder.indexOf(b.id)>=0?nextOrder.indexOf(b.id):10);
+
+  return rankA-rankB;
+});
+
+  
+const routePaths=[];
+
+for(const r of priorityRodents){
+
+  // Ambil tujuan aktual dari AI Rodent.
+  // Ini membuat Engineer mengikuti tujuan Carrier,
+  // termasuk ketika Carrier membantu mengambil Key.
+  const currentTargets=targets(r);
+  const goalSrc=currentTargets.length
+    ? currentTargets[0]
+    : basePt;
+
+  const DGoal=bfs(goalSrc,r);
+  const dStart=DGoal[r.y]?.[r.x]??1e9;
+
+  if(dStart>=1e8)continue;
+
+  const DFromR=dmap(r,14,true);
+
+  routePaths.push({
+    r,
+    DGoal,
+    DFromR,
+    dStart
+  });
+}
+
+
+  // TRAP COMMITMENT
+  // Pertahankan jebakan nonaktif selama masih dibutuhkan
+  // oleh Rodent yang akan melewati jalur tersebut.
+
+  for(const offKey of S.off){
+
+    const [tx,ty]=offKey.split(',').map(Number);
+
+    let expectedTraffic=0;
+    const expectedRodents=[];
+
+    for(const rp of routePaths){
+
+      if(rp.r===p)continue;
+
+      const distFromR=rp.DFromR[ty]?.[tx]??1e9;
+      const distToGoal=rp.DGoal[ty]?.[tx]??1e9;
+
+      // Jebakan harus berada di jalur yang masih akan ditempuh,
+      // bukan sekadar dekat dengan posisi Rodent.
+      const onRoute=
+        distFromR<1e8 &&
+        distToGoal<rp.dStart &&
+        distFromR+distToGoal<=rp.dStart+1;
+
+      if(onRoute){
+        expectedTraffic++;
+        expectedRodents.push(rp.r);
+      }
+    }
+
+    // Minimal satu Rodent lain masih membutuhkan jebakan ini.
+    if(expectedTraffic>0){
+      return null;
+    }
   }
 
+  
   let bestTrap=null,bestScore=-1e9;
   for(const[tx,ty]of TR){
     const key=tx+','+ty;
@@ -2629,9 +3227,15 @@ function stall(k){const p=cp();if(S.phase!='stall')return;S.phase='move';
  if(!legal(p).length){log(p.name+' buntu, sisa langkah hangus.');return endTurn()}
  drive()}
 function win(){bsync();{const c0=S.P[S.cur];if(c0&&S.steps>0&&S.phase!='roll'&&(c0.pg||c0.stun>0)){S.steps=0;S.cut=true;S.bonus=false}}S.P.forEach(q=>{if(q.team=='R'&&q.pg&&!q.done&&!q.sw&&S.P.some(o=>o!==q&&o.team=='R'&&!o.pg&&!o.done&&!o.inb&&o.x==q.x&&o.y==q.y)){q.pg=false;log('💚 '+q.name+' bangun (sekotak dengan Rodent lain).')}});S.P.forEach(s=>{if(s.sb){const q=s.sb;if(!s.pg){s.sb=null;q.pg=true;q.ctl=null;q.ai=q.ai0;log('👻 Tubuh '+s.name+' dibangunkan; '+q.name+' kembali Pingsan.')}else if(q.pg){s.sb=null;q.ctl=null;q.ai=q.ai0;log('👻 '+q.name+' tertangkap saat dirasuki; roh '+s.name+' terputus.')}else if(q.x==s.x&&q.y==s.y){s.sb=null;q.pg=false;q.ctl=null;q.ai=q.ai0;log('👻 '+s.name+' dan '+q.name+' bangun ke tubuh masing-masing.')}}});portalRescue();const R=S.P.filter(p=>p.team=='R');
- if(S.delivered>=S.need&&R.every(r=>r.inb)){S.over='Rodent'}
+if(
+  S.delivered>=S.need &&
+  R.every(r=>r.inb) &&
+  !R.some(needsExternalRescue)
+){
+  S.over='Rodent';
+}
  else if(R.length&&R.every(r=>r.pg)){S.over='Feline'}
- if(S.over&&!S.wl){S.wl=1;log('🏆 '+S.over+' menang dalam '+S.round+' ronde!')}}
+ if(S.over&&!S.wl){S.wl=1;if(ADAPTIVE_ENABLED){ADAPTIVE.matches++;ADAPTIVE.recent.push({winner:S.over,rounds:S.round,delivered:S.delivered,...ADAPTIVE_MATCH,avgRolloutMs:ADAPTIVE_MATCH.rollouts?+(ADAPTIVE_MATCH.rolloutMs/ADAPTIVE_MATCH.rollouts).toFixed(3):0});ADAPTIVE.recent=ADAPTIVE.recent.slice(-10);saveAdaptive();refreshAdaptiveStatus()}log('🏆 '+S.over+' menang dalam '+S.round+' ronde!')}}
 function doRoll(){const p=cp();let d=(p.pre&&p.role!='Rider')?p.pre:rnd(p.role=='Rider'?12:6);p.pre=0;if((p.role=='Runner'||p.role=='Sheriff'&&S.P.some(q=>q.team=='R'&&q.pg))&&d<4){const e=rnd(6);log('👟 '+p.name+' reroll: '+d+' → '+e+', pakai yang terbesar');d=Math.max(d,e)}S.roll=d;S.steps=d;S.last=null;S.phase='move';
  if((p.team=='R'&&p.role!='Rider'||p.role=='Runner'||p.role=='Kitten')&&d==6&&!S.bonusUsed){S.bonus=true;S.bonusUsed=true}
  log(p.name+' melempar '+d+(S.bonus&&d==6?' (dapat lempar lagi)':''));
@@ -2675,6 +3279,7 @@ function step(p,x,y){
   const isOffNow=isTrap&&Array.isArray(S.off)&&S.off.includes(curKey);
 
   p.x=x;p.y=y;S.last=prev;S.steps--;
+  if(p.team==='F')adaptiveCutCheck(p);
   (p.cargo||[]).forEach(c=>{c.x=x;c.y=y});
 
   if(wasOffOnPrev){
@@ -2803,61 +3408,219 @@ function bfs(src,p){
   return D;
 }
 
-function aiMove(p){
-  let L=legal(p);if(!L.length)return null;
-  const FDm=threatDist();
-  if(p.team=='R'&&(FDm[p.y]?.[p.x]??1e9)>6){
-    const maidKitten=hasMaidOrKittenFeline();
-    // High rolls should be spent running, not entering a tunnel. On a low
-    // roll, enter only if no Maid/Kitten is hunting, or this tunnel is hacked.
-    const allowed=L.filter(m=>ch(m.x,m.y)!='T'||(S.roll<=3&&(!maidKitten||tlocked(m.x,m.y))));
-    if(!allowed.length)return null;
-    L=allowed;
-  }
-  const baseD=p.cake?bfs([RB],p):null;
-  const activeF=p.cake?S.P.filter(f=>f.team=='F'&&!f.pg&&!f.done&&(f.stun||0)<=0):[];
-  const fMaps=activeF.map(f=>({f,D:bfs([[f.x,f.y]],p)}));
-  const felineAhead=(x,y)=>S.roll===6&&fMaps.some(o=>(o.D[y]?.[x]??99)<=2&&(baseD[o.f.y]?.[o.f.x]??1e9)<(baseD[y]?.[x]??1e9));
-  const availCakes=S.cakes.filter(c=>!c.t).map(c=>[c.x,c.y]);
-  const nearCake=p.team=='R'&&!p.cake&&availCakes.some(([cx,cy])=>Math.abs(cx-p.x)+Math.abs(cy-p.y)<=4);
-  const availKeys=S.keys.filter(k=>!k.t).map(k=>[k.x,k.y]);
-  const nearKey=p.team=='R'&&!p.cake&&availKeys.some(([kx,ky])=>Math.abs(kx-p.x)+Math.abs(ky-p.y)<=2);
-  const jitter=(nearCake||nearKey)?0.02:0.2;
 
+function aiMove(p){
+  const decisionStart=lookaheadNow();
+  const LOOKAHEAD_BUDGET_MS=10;
+  let L=legal(p);
+  if(!L.length)return null;
+
+  const FDm=threatDist();
+  const taskState=assignRodentTasks();
+
+  const baseD=p.cake?bfs([RB],p):null;
+  const activeF=p.cake
+    ?S.P.filter(f=>
+        f.team=='F'&&
+        !f.pg&&
+        !f.done&&
+        (f.stun||0)<=0
+      )
+    :[];
+
+  const fMaps=activeF.map(f=>({
+    f,
+    D:bfs([[f.x,f.y]],p)
+  }));
+
+  const felineAhead=(x,y)=>
+    S.roll===6&&fMaps.some(o=>
+      (o.D[y]?.[x]??99)<=2&&
+      (baseD[o.f.y]?.[o.f.x]??1e9)<
+      (baseD[y]?.[x]??1e9)
+    );
+
+  const availCakes=S.cakes
+    .filter(c=>!c.t)
+    .map(c=>[c.x,c.y]);
+
+  const nearCake=
+    p.team=='R'&&
+    !p.cake&&
+    availCakes.some(([x,y])=>
+      Math.abs(x-p.x)+Math.abs(y-p.y)<=4
+    );
+
+  const availKeys=S.keys
+    .filter(k=>!k.t)
+    .map(k=>[k.x,k.y]);
+
+  const nearKey=
+    p.team=='R'&&
+    !p.cake&&
+    availKeys.some(([x,y])=>
+      Math.abs(x-p.x)+Math.abs(y-p.y)<=2
+    );
+
+  const jitter=(nearCake||nearKey)?0.02:0.2;
+  // Pruning kandidat legal: pertahankan opsi terdekat, aman, dan jalur alternatif.
+  if(L.length>8){
+    L=L.map(m=>({m,score:(wmap(targets(p)[0]||[[RB[0],RB[1]]],p)[m.y]?.[m.x]??1e9)+(FDm[m.y]?.[m.x]<=2?3:0)}))
+      .sort((a,b)=>a.score-b.score).slice(0,8).map(o=>o.m);
+  }
+
+  // Target diperiksa sesuai urutan prioritas dari targets().
   for(const t of targets(p)){
     if(!t.length)continue;
+
     let D=(p.team=='R'?wmap:bfs)(t,p);
-    if(D[p.y][p.x]>=1e8&&p.team=='R')D=bfs(t,p);
+
+    if(D[p.y][p.x]>=1e8&&p.team=='R'){
+      D=bfs(t,p);
+    }
+
     if(D[p.y][p.x]>=1e8)continue;
-    const sc=L.map(m=>{
-      const fDist=FDm[m.y][m.x]??99;
+
+    // Bentuk kandidat khusus untuk target yang sedang diperiksa.
+    // sc harus dibuat di dalam loop karena setiap target memiliki D berbeda.
+    let sc=L.map(m=>{
+      const fDist=FDm[m.y]?.[m.x]??99;
       const fSafe=fDist>=7;
+
       let danger=0;
+
       if(p.team=='R'){
         if(p.cake){
-          if(felineAhead(m.x,m.y)&&fDist<=2)danger=18;
-          else if(fDist<=6)danger=180+(7-fDist)*35;
-          else if(fDist<=8)danger=35;
-        }else danger=fDist<=2?(nearCake?8:(nearKey?12:40)):(!fSafe&&fDist<=5?(6-fDist)*1.5:0);
+          if(felineAhead(m.x,m.y)&&fDist<=2){
+            danger=18;
+          }else if(fDist<=6){
+            danger=180+(7-fDist)*35;
+          }else if(fDist<=8){
+            danger=35;
+          }
+        }else{
+          danger=fDist<=2
+            ?(nearCake?8:(nearKey?12:40))
+            :(!fSafe&&fDist<=5?(6-fDist)*1.5:0);
+        }
       }
-      const knightPen=p.team=='R'&&knightActiveAllyNear(p,m.x,m.y)?12:0;
-      const tunnelCampBonus=p.team=='R'&&p.role=='Hacker'&&ch(m.x,m.y)=='T'&&hasMaidOrKittenFeline()?-6:0;
-      const progress=D[p.y][p.x]-D[m.y][m.x];
-      const backPenalty=(S.last&&m.x==S.last.x&&m.y==S.last.y)?(progress>0?0.5:(p.cake?8:4.5)):0;
-      return[D[m.y][m.x]+(S.roll>=5?.35:.7)*danger+knightPen+tunnelCampBonus+backPenalty+Math.random()*jitter,m];
-    }).sort((a,b)=>a[0]-b[0]);
-    if(sc[0][0]<1e8)return sc[0][1];
+
+      const knightPen=
+        p.team=='R'&&knightActiveAllyNear(p,m.x,m.y)
+          ?12:0;
+
+      const tunnelCampBonus=
+        p.team=='R'&&
+        p.role=='Hacker'&&
+        ch(m.x,m.y)=='T'&&
+        hasMaidOrKittenFeline()
+          ?-6:0;
+
+      const backPenalty=
+        S.last&&
+        m.x==S.last.x&&
+        m.y==S.last.y
+          ?(p.cake?8:4.5)
+          :0;
+
+      const positionPenalty=
+        strategicMovePenalty(p,m,FDm);
+
+      return[
+        (D[m.y]?.[m.x]??1e9)
+        +(S.roll>=5?.35:.7)*danger
+        +knightPen
+        +tunnelCampBonus
+        +backPenalty
+        +positionPenalty
+        +adaptiveTilePenalty(m.x,m.y)
+        +Math.random()*jitter,
+        m
+      ];
+    });
+
+    // Koreksi agar skor jarak selalu menjadi komponen pertama.
+    // Ini juga memastikan nilai INF tidak tertutup operasi aritmetika.
+    sc=sc.map(([score,m])=>[
+      score,
+      m
+    ]);
+
+    sc.sort((a,b)=>a[0]-b[0]);
+
+    // STAGE 2: LIMITED ROLLOUT
+    // Berlaku untuk seluruh Rodent.
+    // Maksimal 3 kandidat, maksimal 4 cabang lanjutan.
+
+    if(p.team=='R'){
+      const limit=Math.min(3,sc.length);
+
+      for(let i=0;i<limit;i++){
+        if(lookaheadNow()-decisionStart>LOOKAHEAD_BUDGET_MS)break;
+        const m=sc[i][1];
+
+        sc[i][0]+=
+          rolloutMovePenalty(p,m,D,FDm,Math.max(1,LOOKAHEAD_BUDGET_MS-(lookaheadNow()-decisionStart)));
+      }
+
+      sc.sort((a,b)=>a[0]-b[0]);
+    }
+
+    // STAGE 3: CARRIER LOOKAHEAD
+    // Tambahan evaluasi khusus pembawa kue.
+    // Tidak mengubah prioritas Roamer atau Rodent lain.
+
+    if(p.team=='R'&&p.cake){
+      const limit=Math.min(3,sc.length);
+
+      for(let i=0;i<limit;i++){
+        if(lookaheadNow()-decisionStart>LOOKAHEAD_BUDGET_MS)break;
+        const m=sc[i][1];
+
+        sc[i][0]+=
+          carrierLookaheadPenalty(p,m,D,FDm);
+      }
+
+      sc.sort((a,b)=>a[0]-b[0]);
+    }
+
+    if(sc.length&&sc[0][0]<1e8){
+      return sc[0][1];
+    }
   }
 
+  // Fallback jika tidak ada target yang dapat dicapai.
   if(p.team=='R'){
+    const taskState=assignRodentTasks();
+
+    if(
+      taskState.cakeHeld&&
+      !p.cake&&
+      taskState.task[p.id]=='Escort'
+    ){
+      return null;
+    }
+
     const DB=bfs([RB],p);
-    const nonBack=L.filter(m=>!(S.last&&m.x==S.last.x&&m.y==S.last.y));
+
+    const nonBack=L.filter(m=>
+      !(S.last&&m.x==S.last.x&&m.y==S.last.y)
+    );
+
     const pool=nonBack.length?nonBack:L;
-    const bestB=pool.slice().sort((a,b)=>DB[a.y][a.x]-DB[b.y][b.x])[0];
-    if(bestB&&DB[bestB.y][bestB.x]<1e8)return bestB;
+
+    const bestB=pool.slice().sort((a,b)=>
+      DB[a.y][a.x]-DB[b.y][b.x]
+    )[0];
+
+    if(bestB&&DB[bestB.y][bestB.x]<1e8){
+      return bestB;
+    }
   }
+
   return L[0];
 }
+
 
 function drive(){
   if(window.MIRROR){ui();draw();return}
