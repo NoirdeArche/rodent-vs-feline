@@ -606,7 +606,7 @@ function launchMatch(forcedRoles){
   for(let i=0;i<n;i++){const R=i<r,b=R?RB:FB;P.push({id:i,team:R?'R':'F',name:R?'R'+(i+1):'F'+(i-r+1),col:R?RC[i%5]:FC[(i-r)%3],ai:ai[i],role:rl[i],stall:3,cd:0,cd2:0,ar:3,x:b[0],y:b[1],pg:false,stun:0,imm:0,cake:false,key:false,done:false})}
   netSeats(P);
   S={P,mode:MODE,cur:-1,round:1,phase:'roll',steps:0,last:null,bonus:false,bonusUsed:false,cut:false,roll:0,need:1,delivered:0,off:[],hk:[],over:null,log:[],
-   cakes:CK.map(([x,y])=>({x,y,t:false})),keys:KY.map(([x,y])=>({x,y,t:false})),doors:DR.map(([x,y])=>({x,y,o:false}))};
+   cakes:CK.map(([x,y])=>({x,y,t:false})),keys:KY.map(([x,y])=>({x,y,t:false})),doors:DR.map(([x,y])=>({x,y,o:false})),manualTasks:{},roamerId:null};
   syncPanelsVisibility();
   S.bans=(MODE=='draft'&&DFT)?DFT.bn:null;
   if(S.bans)log('🚫 Ban — Rodent: '+(S.bans.R.join(', ')||'-')+' · Feline: '+(S.bans.F.join(', ')||'-'));
@@ -946,7 +946,7 @@ function tpGood(p,c){
   if(!passable(p,x,y))return false;
 
   const FD=threatDist();
-  if((FD[y]?.[x]??0)<2)return false;
+  if((FD[y]?.[x]??0)<6)return false;
 
   const validPt=pt=>Array.isArray(pt)&&pt.length>=2&&Number.isInteger(+pt[0])&&Number.isInteger(+pt[1])&&+pt[0]>=0&&+pt[0]<N&&+pt[1]>=0&&+pt[1]<N;
   const cs=S.cakes.filter(k=>!k.t&&validPt([k.x,k.y])).map(k=>[k.x,k.y]);
@@ -956,10 +956,21 @@ function tpGood(p,c){
   const cakeDeliveredOrOpen=S.delivered>=S.need||(typeof cakeOpen==='function'&&cakeOpen());
 
   const goals=[];
+  const taskInfo=assignRodentTasks();
+  const task=taskInfo.task[p.id]||'';
+  const openDoors=S.doors.filter(d=>d.o).map(d=>[d.x,d.y]);
+  const closedDoors=S.doors.filter(d=>!d.o).map(d=>[d.x,d.y]);
+  // A committed second-Key runner must evaluate Portal value against the Key,
+  // not against the Base merely because another Rodent already holds Cake.
+  if(!p.cake&&(task=='Roamer'||task=='KeyRunner'||task=='DoorOpener')){
+    if(!p.key&&ks.length)goals.push(ks);
+    else if(p.key&&closedDoors.length)goals.push(closedDoors);
+  }
+  if(!p.cake&&taskInfo.rescuers.has(p.id)&&downPts.length)goals.push(downPts);
   if(p.cake||cakeDeliveredOrOpen){
     if(basePt.length)goals.push(basePt);
   }else{
-    if(downPts.length)goals.push(downPts);
+    if(downPts.length&&!goals.includes(downPts))goals.push(downPts);
     if(cs.length)goals.push(cs);
     if(ks.length)goals.push(ks);
     if(basePt.length)goals.push(basePt);
@@ -972,7 +983,7 @@ function tpGood(p,c){
     const dNow=D[p.y]?.[p.x]??1e9;
     const dNext=D2[y]?.[x]??1e9;
     if(dNow<1e8||dNext<1e8){
-      return dNext<=dNow;
+      return dNext<dNow;
     }
   }
   return false;
@@ -1231,9 +1242,13 @@ function assignRodentTasks(){
       let roamer=null;
       if(closed.length&&ks.length&&act.length>1){
         const pool=act.filter(q=>q!==cakeRunner&&!q.cake);
-        roamer=nearest(pool,ks)[0]||null;
-        if(roamer)task[roamer.id]='Roamer';
-      }
+        roamer=pool.find(q=>q.id===S.roamerId)||null;
+        if(!roamer){
+          const native=pool.filter(q=>q.role=='Roamer'||roleCan(q,'Roamer'));
+          roamer=nearest(native.length?native:pool,ks)[0]||null;
+        }
+        if(roamer){S.roamerId=roamer.id;task[roamer.id]='Roamer';}
+      }else if(!closed.length){S.roamerId=null;}
       if(cakeRunner){task[cakeRunner.id]='Cake';claim.cake.add(cakeRunner.id)}
       for(const q of act){
         if(task[q.id])continue;
@@ -1247,11 +1262,17 @@ function assignRodentTasks(){
     // Keep one Roamer assigned to the second Key even after Cake is held.
     // Rescue priority is decided by the Key distance in targets(): >12 steps.
     let roamer=null;
-    if(closed.length&&ks.length&&act.length>1){
+    if(closed.length&&(ks.length||act.some(q=>q.key&&!q.cake))){
       const pool=act.filter(q=>q!==carrier&&!q.cake);
-      roamer=nearest(pool,ks)[0]||null;
-      if(roamer)task[roamer.id]='Roamer';
-    }
+      // Keep the same Roamer committed until the second Door is opened.
+      // This also works when every other Rodent has already entered Base.
+      roamer=pool.find(q=>q.id===S.roamerId)||pool.find(q=>q.key)||null;
+      if(!roamer){
+        const native=pool.filter(q=>q.role=='Roamer'||roleCan(q,'Roamer'));
+        roamer=nearest(native.length?native:pool,ks)[0]||null;
+      }
+      if(roamer){S.roamerId=roamer.id;task[roamer.id]='Roamer';}
+    }else if(!closed.length){S.roamerId=null;}
     for(const q of act){if(q!==carrier&&q!==roamer)task[q.id]='Rescue';}
   }
   // If several Rodents are assigned to Cake, one may briefly rescue a nearby
@@ -1270,6 +1291,35 @@ function assignRodentTasks(){
     const protectedRunner=cakeHeld?null:(act.find(q=>task[q.id]=='Cake')||act[0]);
     const pool=act.filter(q=>q!==carrier&&q!==protectedRunner&&!q.cake&&task[q.id]!='DoorOpener'&&task[q.id]!='Roamer'&&task[q.id]!='KeyRunner'&&!rescuers.has(q.id));
     pool.sort((a,b)=>((a.role=='Cleric'||isEscortOrRoamerRole(a.role))?0:1)-((b.role=='Cleric'||isEscortOrRoamerRole(b.role))?0:1)||dpath(allDownPts,a)-dpath(allDownPts,b)).forEach(q=>{rescuers.add(q.id);claim.rescue.add(q.id)});
+  }
+  // Remove manual orders as soon as their objective is objectively complete
+  // or no longer exists, so the selector cannot keep advertising stale tasks.
+  if(S.manualTasks){
+    for(const q of R){
+      const t=S.manualTasks[q.id];
+      const invalid=(t==='Cake'&&(cakeHeld||!firstDoorOpen||!cs.length))||
+        (t==='Roamer'&&(!closed.length||(!ks.length&&!act.some(a=>a.key))))||
+        (t==='Rescue'&&!allDownPts.length);
+      if(invalid)delete S.manualTasks[q.id];
+    }
+  }
+  // Human Rodent task orders reserve the chosen objective; AI Rodents adapt around it.
+  const manual=act.filter(q=>!q.ai&&S.manualTasks&&S.manualTasks[q.id]);
+  for(const q of manual)task[q.id]=S.manualTasks[q.id];
+  if(manual.length){
+    const reserved={Cake:manual.some(q=>task[q.id]=='Cake'),Roamer:manual.some(q=>task[q.id]=='Roamer'),Rescue:manual.some(q=>task[q.id]=='Rescue')};
+    const aiAct=act.filter(q=>q.ai&&task[q.id]!='Carrier');
+    if(reserved.Roamer){
+      for(const q of aiAct)if(task[q.id]=='Roamer')task[q.id]=roleCan(q,'Escort')?'Escort':(roleCan(q,'Control')?'Control':(cakeHeld?'Rescue':'Cake'));
+      S.roamerId=null;
+    }
+    if(reserved.Cake){
+      const aiCake=aiAct.filter(q=>task[q.id]=='Cake');
+      for(const q of aiCake)task[q.id]=roleCan(q,'Escort')?'Escort':(roleCan(q,'Control')?'Control':(allDownPts.length?'Rescue':'Escort'));
+    }
+    if(reserved.Rescue){
+      for(const q of aiAct)if(task[q.id]=='Rescue'&&!reserved.Roamer)task[q.id]=(!cakeHeld&&cs.length)?'Cake':(closed.length&&ks.length?'Roamer':'Escort');
+    }
   }
   return{task,claim,cs,ks,down:allDownPts,carrier,soloActWithDown:act.length===1&&allDownPts.length>0,rescuers,firstDoorOpen,cakeHeld};
 }
@@ -1328,8 +1378,28 @@ function targets(p){
     for(const [dx,dy] of DIRS){const x=door.x+dx,y=door.y+dy;if(x>=0&&x<N&&y>=0&&y<N&&passable(p,x,y))cells.push([x,y])}
     return cells;
   };
-  const rescueAllowed=raw.rescuers.has(p.id)&&!p.cake;
+  const rescueAllowed=(raw.rescuers.has(p.id)||task=='Rescue')&&!p.cake;
   const survivorRescuePriority=p.role=='Survivor'&&!p.seal&&rescueAllowed;
+  // Use an already-summoned Portal before considering ordinary walking goals,
+  // provided its destination is safer and strictly shortens the current task.
+  pushPortal();
+  // A Roamer's second-Key assignment is a committed objective, not a soft
+  // preference: pursue the nearest reachable remaining Key while its tile is
+  // more than 12 path steps from every Feline. Do this before generic rescue
+  // diversion so unrelated downed allies cannot distract a safe KeyRunner.
+  if(task=='Roamer'&&closed.length&&!p.cake){
+    if(p.key&&door){push([[door.x,door.y]]);return T.filter(a=>a.length)}
+    const safeKeys=ks.map(k=>({k,d:(bfs([k],p)[p.y]?.[p.x]??1e9),f:threatDist()[k[1]]?.[k[0]]??0}))
+      .filter(o=>o.d<1e8&&o.f>12).sort((a,b)=>a.d-b.d);
+    if(!p.key&&safeKeys.length){push([safeKeys[0].k]);return T.filter(a=>a.length)}
+    if(!p.key&&ks.length&&!safeKeys.length){
+      const safeDown=down.filter(pt=>(threatDist()[pt[1]]?.[pt[0]]??0)>=6);
+      if(safeDown.length){push(safeDown);return T.filter(a=>a.length)}
+      if(raw.cakeHeld){push(base);return T.filter(a=>a.length)}
+      if(cs.length){push([nearest(cs,p)]);return T.filter(a=>a.length)}
+      return T.filter(a=>a.length);
+    }
+  }
   // Once the required Cake delivery is complete, all remaining active
   // Rodents abandon Key/Cake objectives and focus only on rescuing allies.
   if(S.delivered>=S.need){
@@ -1364,12 +1434,34 @@ function targets(p){
     if(kd<=6&&!p.key&&closed.length){push([nearest(ks,p)]);return T.filter(a=>a.length)}
     if(raw.firstDoorOpen&&cd<=6){push([nearest(cs,p)]);return T.filter(a=>a.length)}
   }
-  pushPortal();
   if(p.cake||raw.cakeHeld){
     if(p.cake){
       const DB=bfs(base,p),dNow=DB[p.y]?.[p.x]??1e9,FD=threatDist();
       const safeOnRoute=down.filter(pt=>{const d1=bfs([pt],p)[p.y]?.[p.x]??1e9;const d2=bfs(base,{x:pt[0],y:pt[1]})[pt[1]]?.[pt[0]]??1e9;return d2<1e8&&(FD[pt[1]]?.[pt[0]]??0)>=4&&(d1<=5||d1+d2<=dNow+0.5)});
       if(safeOnRoute.length)push(safeOnRoute);
+      // A locked shortcut is considered only when another active Rodent is
+      // explicitly assigned to Key 2 and can reach/hold a Key. Compare weighted
+      // Feline-risk route costs with the ordinary open route.
+      const rawTasks=raw.task;
+      const keyRunner=S.P.find(q=>q.team=='R'&&!q.done&&!q.pg&&!q.inb&&q!==p&&(rawTasks[q.id]=='Roamer'||rawTasks[q.id]=='KeyRunner'));
+      const keyReady=!!keyRunner&&(keyRunner.key||raw.ks.length>0);
+      if(keyReady){
+        const normalCost=wmap(base,p)[p.y]?.[p.x]??1e9;
+        let best=null,bestCost=normalCost;
+        for(const d of closed){
+          const safe=(FD[d.y]?.[d.x]??0)>=6;
+          if(!safe)continue;
+          const old=d.o;d.o=true;
+          const hypothetical=wmap(base,p)[p.y]?.[p.x]??1e9;
+          d.o=old;
+          if(hypothetical+1<bestCost){
+            const approaches=DIRS.map(([dx,dy])=>[d.x+dx,d.y+dy]).filter(([x,y])=>x>=0&&y>=0&&x<N&&y<N&&passable(p,x,y));
+            const reachable=approaches.filter(pt=>(bfs([pt],p)[p.y]?.[p.x]??1e9)<1e8);
+            if(reachable.length){best={d,approach:reachable.sort((a,b)=>(wmap([a],p)[p.y]?.[p.x]??1e9)-(wmap([b],p)[p.y]?.[p.x]??1e9))[0]};bestCost=hypothetical;}
+          }
+        }
+        if(best){push([best.approach]);return T.filter(a=>a.length)}
+      }
       push(base);return T.filter(a=>a.length)
     }
     // Non-carriers returning while Cake is held should not walk past a safe,
@@ -2553,14 +2645,14 @@ function autoTransferAt(p){
   const mates=S.P.filter(q=>q!==p&&q.team=='R'&&!q.pg&&!q.inb&&!q.done&&q.x==p.x&&q.y==p.y);
   for(const q of mates){
     // A teammate who can reach a closed Door sooner takes the Key immediately.
-    if(!p.key&&q.key&&S.doors.some(d=>!d.o)&&S.steps>0){
+    if(!p.key&&q.key&&S.doors.some(d=>!d.o)){
       const ds=S.doors.filter(d=>!d.o).map(d=>[d.x,d.y]);
       // Test the remaining path with the Key temporarily available. Transfer only
       // when the mover can actually reach a closed Door in this same movement.
       const had=p.key;p.key=true;
       const doorDist=Math.min(...ds.map(pt=>bfs([pt],p)[p.y]?.[p.x]??1e9));
       p.key=had;
-      if(doorDist<=S.steps){q.key=false;p.key=true;log('🔑 Oper Kunci otomatis: '+q.name+' → '+p.name+' (rute ke Pintu selesai pada giliran ini).')}
+      if(doorDist<=S.steps){q.key=false;p.key=true;log('🔑 Oper Kunci otomatis: '+q.name+' → '+p.name+' (dapat membuka Pintu pada giliran ini).')}
     }
     // Cake is handed to the teammate with a shorter and no-more-dangerous route home.
     if(!p.cake&&q.cake){
@@ -2861,13 +2953,35 @@ function drive(){
   },S.phase=='roll'?350:180);
 }
 
+
+function setRodentTask(id,value){
+  if(!S||!S.manualTasks)return;
+  const q=S.P.find(r=>r.id==id);
+  if(!q||q.ai||q.team!='R')return;
+  const info=assignRodentTasks();
+  const available={Cake:!info.cakeHeld&&info.firstDoorOpen&&info.cs.length>0,
+    Roamer:S.doors.some(d=>!d.o)&&(info.ks.length>0||S.P.some(a=>a.team=='R'&&a.key&&!a.done)),
+    Rescue:info.down.length>0};
+  if(value&&!available[value])value='';
+  if(!value)delete S.manualTasks[id];else S.manualTasks[id]=value;
+  log('📋 '+q.name+' menetapkan task: '+(value=='Cake'?'Mengambil Kue':value=='Roamer'?'Mengambil Kunci ke-2':value=='Rescue'?'Menyelamatkan teman':'Otomatis'));
+  ui();
+}
+function taskLabel(t){return ({Carrier:'Pembawa Kue',Cake:'Mengambil Kue',Roamer:'Mengambil Kunci ke-2',KeyRunner:'Mengambil Kunci',DoorOpener:'Membuka Pintu',Rescue:'Menyelamatkan teman',Escort:'Mengawal',Control:'Kontrol'})[t]||'—'}
+
 function ui(){if(!S)return;if(window.HOSTING)bcast();const p=cp();
  $('turn').innerHTML=S.over?'<b>🏆 '+S.over+' menang dalam '+S.round+' ronde! · Kue tersetor '+S.delivered+'/'+S.need+'</b>':'Ronde '+S.round+' · Giliran <span class="tag" style="background:'+p.col+'">'+p.name+'</span> '+(p.ai?'(AI)':'(Manusia)');
  $('roll').disabled=!!S.over||p.ai||!mine()||S.phase!='roll';$('dice').textContent=S.roll||'–';
  $('steps').textContent=S.phase=='move'?'sisa '+S.steps+' langkah':S.phase=='ctl'?'🎮 '+S.ctl.by.name+' mengendalikan '+S.ctl.t.name+': sisa '+S.steps+' langkah':'';
  const A=!S.over&&!p.ai&&mine()&&['roll','move','end','base'].includes(S.phase)?acts(p):[];window.AB=A;$('st').innerHTML=statusH();{const v=S.P[S.view]||p;$('rc').hidden=false;$('rc').innerHTML='<b>🃏 '+v.name+' · '+(v.role||'—')+'</b><br>'+descH(INFO[v.role]||'Tanpa kemampuan peran.',0)+(BLS[v.role]?'<br><span style="color:'+(v.buff?'#1a9850':'#888')+'"><b>[Blessing'+(v.buff?' AKTIF':'')+']</b> '+BLS[v.role]+'</span>':'')+(TM[v.role]?'<br><i>⏱ '+TM[v.role]+'</i>':'')+(v.role=='Engineer'&&S.off.length?'<br>🔧 Jebakan nonaktif: kolom/baris '+S.off.join(' | '):'')+(v.buff?'<br>🍰 Blessing: <b style="color:#1a9850">'+(v.bp?'aktif (permanen)':'aktif (selama membawa Kue)')+'</b>':'')+(S.bans?'<br>🚫 <b>Ban:</b> Rodent: '+(S.bans.R.join(', ')||'-')+' · Feline: '+(S.bans.F.join(', ')||'-'):'')+'<br><small>CD: '+v.cd+(v.team=='R'?' · Stalling: '+v.stall:'')+'</small>'}
  $('abs').innerHTML=!mine()?'<small>Menunggu giliran pemain lain…</small>':xh(p)+(S.phase=='stall'&&!p.ai?'<b>Stalling:</b> <button type="button" onclick="stall(0)">Diam</button> <button type="button" onclick="stall(1)">1 langkah</button> <button type="button" onclick="stall(2)">Jalan '+S.roll+'</button> ('+p.stall+' sisa)':'')+A.map((a,i)=>'<button type="button" onclick="runAb(AB['+i+'])">'+a.label+'</button>').join(' ');
- $('items').innerHTML=S.P.map(q=>'<span class="tag" style="background:'+q.col+';margin:2px;cursor:pointer" onclick="S.view='+q.id+';ui()">'+q.name+(q.role&&q.role!='—'?'·'+q.role:'')+(q.pg?' 💤':'')+(q.stun?' ⚡':'')+(q.cake?' 🍰':'')+(q.key?' 🔑':'')+(q.inb?' 🏠':'')+'</span>').join('')}
+ const taskState=assignRodentTasks();
+ $('items').innerHTML=S.P.map(q=>'<span class="tag" style="background:'+q.col+';margin:2px;cursor:pointer" onclick="S.view='+q.id+';ui()">'+q.name+(q.role&&q.role!='—'?'·'+q.role:'')+(q.pg?' 💤':'')+(q.stun?' ⚡':'')+(q.cake?' 🍰':'')+(q.key?' 🔑':'')+(q.inb?' 🏠':'')+(q.team=='R'&&!q.inb&&!q.done?' · '+taskLabel(taskState.task[q.id]):'')+'</span>').join('');
+ const humanRodent=!S.over&&p.team=='R'&&!p.ai&&!p.inb&&!p.done;
+ const taskAvailable={Cake:!taskState.cakeHeld&&taskState.firstDoorOpen&&taskState.cs.length>0,Roamer:S.doors.some(d=>!d.o)&&(taskState.ks.length>0||S.P.some(a=>a.team=='R'&&a.key&&!a.done)),Rescue:taskState.down.length>0};
+ if(humanRodent&&S.manualTasks[p.id]&&!taskAvailable[S.manualTasks[p.id]])delete S.manualTasks[p.id];
+ $('st').innerHTML=(humanRodent?'<div style="margin:5px 0;padding:6px;border:1px solid #bbb;border-radius:6px"><b>📋 Perintah Task Rodent</b><div style="font-size:12px;margin:3px 0">Pilih tugasmu; AI akan mengisi tugas lain. Pilihan yang objektifnya sudah selesai dinonaktifkan.</div><select id="humanTaskSelect" onchange="setRodentTask('+p.id+',this.value)"><option value="">Otomatis (AI menentukan)</option><option value="Cake" '+(S.manualTasks[p.id]=='Cake'?'selected':'')+' '+(!taskAvailable.Cake?'disabled':'')+'>Mengambil Kue'+(!taskAvailable.Cake?' (belum tersedia / selesai)':'')+'</option><option value="Roamer" '+(S.manualTasks[p.id]=='Roamer'?'selected':'')+' '+(!taskAvailable.Roamer?'disabled':'')+'>Mengambil Kunci ke-2'+(!taskAvailable.Roamer?' (selesai / tidak tersedia)':'')+'</option><option value="Rescue" '+(S.manualTasks[p.id]=='Rescue'?'selected':'')+' '+(!taskAvailable.Rescue?'disabled':'')+'>Menyelamatkan teman'+(!taskAvailable.Rescue?' (tidak ada teman Pingsan)':'')+'</option></select><div style="font-size:11px;margin-top:3px;color:#666">Mengawal adalah tugas bantuan otomatis AI, bukan target objektif yang perlu dipilih manual.</div></div>':'')+S.P.filter(q=>q.team=='R'&&!q.inb&&!q.done).map(q=>'<span style="font-size:11px;margin-right:8px">'+q.name+': <b>'+taskLabel(taskState.task[q.id])+'</b></span>').join('');
+}
 cv.onclick=e=>{if(window.MIRROR){if(S&&mine()){const[x,y]=cell(e);sendCmd({t:'click',x,y})}return}if(!S||S.over)return;const p=actor();if(p.ai||!mine())return;if(S.pick){pickClick(e);return}if(S.phase!='move'&&S.phase!='ctl')return;
  const r=cv.getBoundingClientRect(),x=Math.floor((e.clientX-r.left)/r.width*N),y=Math.floor((e.clientY-r.top)/r.height*N);
  {const q=S.ctl?S.ctl.t:p;if(legal(q).some(m=>m.x==x&&m.y==y))step(q,x,y)}};
