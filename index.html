@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="id"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Rodent vs Feline – v65 Role Audit & Turn Skill Window</title>
+<title>Rodent vs Feline – v68 Trap Route & Tunnel Coordination</title>
 <style>
 :root{box-sizing:border-box;--bg:#faf7f0;--fg:#2a2118;--card:#fff;--bd:#d9cfbf;--ac:#c0392b;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1c1814;--fg:#eee6d8;--card:#2a241d;--bd:#4a4034;color-scheme:dark}}
@@ -1174,7 +1174,7 @@ function acts(p){if(p.pg||p.stun>0||(p.inb&&p.role!='Engineer')||p.seal)return[]
  if(R=='Teleporter'&&p.cd==0&&p.ai&&(!S.portal||portalOwner(S.portal.by)===p)){const pr=aiPortal(p);if(pr)P('e','🌀 '+(S.portal?'Ganti Portal':'Portal'),()=>{const replacing=!!S.portal;S.portal={by:p,c:pr,createdRound:S.round};p.cd=4-(p.buff==4?1:0);log('🌀 '+p.name+(replacing?' mengganti Portal lama dengan pasangan baru.':' memasang Portal baru.'));portalRescue()})}
  if(R=='Rangers'){p.ar=Math.max(0,Math.min(3,Number.isFinite(p.ar)?p.ar:3));p.hits=p.hits||{};if(p.ar>0)L(6).filter(E).forEach(t=>{P('a','🏹 Panah → '+t.name+' (sisa '+p.ar+', kena '+(p.hits[t.id]||0)+'x)',()=>shoot(p,t,1));if(p.ar>1)P('a','🏹 Semua panah → '+t.name,()=>shoot(p,t,p.ar))})}
  if(R=='Teleporter'&&p.cd==0&&!p.ai)P('e','🌀 Buat Portal (pilih Portal 2)',()=>{const host=portalOwner(p);S.pt1=[host.x,host.y];S.pick='pt2';log('🌀 Portal 1 ditetapkan di kotak Teleporter. Pilih kotak Portal 2 (maksimal 10 kotak di depan).')});
- if(p.team=='R'&&S.portal){const i=S.portal.c.findIndex(c=>c[0]==p.x&&c[1]==p.y);const portalTask=p.ai?(assignRodentTasks().task[p.id]||'') : '';if(i>=0&&(!p.ai||tpGood(p,S.portal.c[1-i])||tpImmediateUseful(p,S.portal.c[1-i]))&&(!p.ai||hackerPortalAllowed(p,portalTask)))P('k','🌀 Teleport',()=>{const c=S.portal.c[1-i],from=[p.x,p.y];p.x=c[0];p.y=c[1];(p.cargo||[]).forEach(g=>{g.x=c[0];g.y=c[1]});S.portal.by.cd=4-(S.portal.by.buff==4?1:0);{const C=ensureBrainComms();if(C){brainDebugLog('PORTAL_USED',{player:p.name,playerId:p.id,from,to:c,primaryId:C.portalPlan?.primaryId||null});C.portalOrders={};C.portalPlan=null;C.portalBroadcastKey=null;}}S.portal=null;pickup(p);log('🌀 '+p.name+' berteleportasi.')})}
+ if(p.team=='R'&&S.portal){const i=S.portal.c.findIndex(c=>c[0]==p.x&&c[1]==p.y);const portalTask=p.ai?(assignRodentTasks().task[p.id]||'') : '';if(i>=0&&(!p.ai||tpGood(p,S.portal.c[1-i])||tpImmediateUseful(p,S.portal.c[1-i])||tpEmergencyCakeReturn(p,S.portal.c[1-i]))&&(!p.ai||hackerPortalAllowed(p,portalTask)))P('k','🌀 Teleport',()=>{const c=S.portal.c[1-i],from=[p.x,p.y];p.x=c[0];p.y=c[1];(p.cargo||[]).forEach(g=>{g.x=c[0];g.y=c[1]});S.portal.by.cd=4-(S.portal.by.buff==4?1:0);{const C=ensureBrainComms();if(C){brainDebugLog('PORTAL_USED',{player:p.name,playerId:p.id,from,to:c,primaryId:C.portalPlan?.primaryId||null});C.portalOrders={};C.portalPlan=null;C.portalBroadcastKey=null;}}S.portal=null;pickup(p);log('🌀 '+p.name+' berteleportasi.')})}
  if(R=='Hacker'&&!S.used&&!atBase(p)&&!p.ai)P('a','💻 Retas (klik peta)',()=>{S.pick='hack'});
  if(R=='Hacker'&&!S.used&&!atBase(p)&&p.ai&&hkAI(p)&&S.phase=='roll'){
   const turnStart=S.hackerTurnStart;
@@ -1660,6 +1660,14 @@ function tpImmediateUseful(p,c){
   // If the exit materially advances the current objective and is safe,
   // use the portal immediately instead of rejecting it on a small gain margin.
   return before<1e8&&after<before;
+}
+function tpEmergencyCakeReturn(p,c){
+  if(!p||p.team!=='R'||!p.cake||!cakeOpen()||!Array.isArray(c)||c.length<2)return false;
+  const x=+c[0],y=+c[1];
+  if(!Number.isInteger(x)||!Number.isInteger(y)||!passable(p,x,y))return false;
+  // A portal exit one legal step from an open Base is an emergency delivery
+  // route: finish the last step before Feline gets another turn.
+  return DIRS.some(([dx,dy])=>x+dx===RB[0]&&y+dy===RB[1]&&passable(p,RB[0],RB[1]));
 }
 
 function portalPairBestSavings(pair){
@@ -2450,14 +2458,15 @@ function targets(p){
     const candidates=[];
     S.portal.c.forEach((entry,i)=>{
       const exit=S.portal.c[1-i];
-      if(!valid(entry)||!tpGood(p,exit))return;
+      const emergencyReturn=tpEmergencyCakeReturn(p,exit);
+      if(!valid(entry)||(!tpGood(p,exit)&&!emergencyReturn))return;
       const walk=portalForwardDistance(p,[entry]);
       const after=portalForwardDistance(p,goalPts,exit[0],exit[1]);
       if(walk>=1e8||after>=1e8)return;
       const threat=threatDist()[exit[1]]?.[exit[0]]??0;
       const cost=walk+1+after;
       const saving=normalCost-cost;
-      candidates.push({entry:entry.slice(),exit:exit.slice(),walk,after,cost,saving,threat,
+      candidates.push({entry:entry.slice(),exit:exit.slice(),walk,after,cost,saving,threat,emergencyReturn,
         committed:!!(portalOrder&&portalOrder.expiresRound>=S.round&&
           portalOrder.portalKey===ensureBrainComms()?.portalPlan?.key&&
           portalOrder.entry?.[0]===entry[0]&&portalOrder.entry?.[1]===entry[1]&&
@@ -2467,8 +2476,13 @@ function targets(p){
       if(portalOrder)brainDebugLog('PORTAL_ROUTE_UNREACHABLE',{player:p.name,goalPts,entry:portalOrder.entry,exit:portalOrder.exit,normalCost});
       return false;
     }
-    candidates.sort((a,b)=>(b.committed-a.committed)||(b.saving-a.saving)||(a.cost-b.cost)||(b.threat-a.threat));
+    candidates.sort((a,b)=>(b.emergencyReturn-a.emergencyReturn)||(b.committed-a.committed)||(b.saving-a.saving)||(a.cost-b.cost)||(b.threat-a.threat));
     const best=candidates[0];
+    if(best.emergencyReturn){
+      push([best.entry]);
+      brainDebugLog('PORTAL_CAKE_RETURN_PRIORITY',{player:p.name,entry:best.entry,exit:best.exit,walk:best.walk,after:best.after,threat:best.threat,reason:'OPEN_BASE_ONE_STEP_AWAY'});
+      return true;
+    }
     // Jangan memaksa portal jika tidak menghemat rute; tetapi komitmen aktif
     // boleh dipertahankan pada penghematan nol untuk mencegah churn.
     if(best.saving<=0){
@@ -3122,6 +3136,78 @@ function hackerTrapRouteScore(p,t){
   return best;
 }
 function hackerTrapOnRoute(p,t){return hackerTrapRouteScore(p,t)>-1e8;}
+function hackerFelineAmbushTrapScore(t){
+  if(!t)return -1e9;
+  const activeF=S.P.filter(f=>f.team==='F'&&!f.done&&!f.pg&&!f.inb&&(f.stun||0)<=0);
+  if(!activeF.length)return -1e9;
+  let best=-1e9;
+  for(const f of activeF){
+    const d=bfs([[f.x,f.y]],f)[t[1]]?.[t[0]]??1e9;
+    const man=Math.abs(f.x-t[0])+Math.abs(f.y-t[1]);
+    const path=Math.min(d,man);
+    // Ambush traps are a fallback only: require a Feline plausibly close enough
+    // to cross the tile, and prefer traps ahead of its current direction of travel.
+    if(path>6)continue;
+    const rodentNear=S.P.some(r=>r.team==='R'&&!r.pg&&!r.inb&&!r.done&&Math.abs(r.x-t[0])+Math.abs(r.y-t[1])<=2);
+    const score=700-path*35-(rodentNear?180:0);
+    if(score>best)best=score;
+  }
+  return best;
+}
+function hackerBestRelevantTrap(p,traps){
+  if(!p||!traps?.length)return null;
+  // Existing route planner starts at each Rodent's CURRENT position. Its route
+  // index therefore naturally drops traps already passed by that Rodent.
+  const committed=hackerTrapCommitment(p);
+  if(committed){
+    const a=traps.find(a=>(a.label||'').includes('Retas Jebakan ('+committed.x+','+committed.y+')'));
+    if(a)return {action:a,reason:'EARLIEST_RELEVANT_RODENT_ROUTE',score:hackerTrapRouteScore(p,[committed.x,committed.y])};
+  }
+  const ambush=traps.map(a=>{
+    const m=(a.label||'').match(/\((\d+),(\d+)\)/);
+    if(!m)return {a,score:-1e9};
+    const t=[+m[1],+m[2]];
+    return {a,score:hackerFelineAmbushTrapScore(t)};
+  }).sort((a,b)=>b.score-a.score)[0];
+  if(ambush&&ambush.score>-1e8)return {action:ambush.a,reason:'FELINE_AMBUSH_AFTER_RODENT_ROUTES_CLEARED',score:ambush.score};
+  return null;
+}
+function tunnelFelineDistanceToRodent(r){
+  const fs=S.P.filter(f=>f.team==='F'&&!f.done&&!f.pg&&!f.inb&&(f.stun||0)<=0);
+  if(!fs.length)return 1e9;
+  const D=bfs([[r.x,r.y]],r);
+  return Math.min(...fs.map(f=>Math.min(D[f.y]?.[f.x]??1e9,Math.abs(f.x-r.x)+Math.abs(f.y-r.y))));
+}
+function broadcastTunnelCoordination(sender){
+  if(!sender||sender.team!=='R'||!sender.ai||sender.pg||sender.inb||sender.done)return;
+  const occupants=S.P.filter(r=>r.team==='R'&&r!==sender&&r.ai&&!r.pg&&!r.inb&&!r.done&&ch(r.x,r.y)==='T');
+  for(const target of occupants){
+    const dist=tunnelFelineDistanceToRodent(target);
+    const action=dist<=3?'wait_if_short_roll':dist>=7?'escape_now':'monitor';
+    if(action==='monitor')continue;
+    const id=sendBrainMessage(sender,target.id,'warning',{kind:'tunnel_coordination',action,threatDistance:dist,from:[sender.x,sender.y],target:[target.x,target.y],reason:dist<=3?'FELINE_NEAR_TUNNEL':'FELINE_FAR_DONT_BURN_STALL'});
+    if(id)brainDebugLog(action==='wait_if_short_roll'?'TUNNEL_WAIT_WARNING_SENT':'TUNNEL_ESCAPE_WARNING_SENT',{from:sender.name,to:target.name,threatDistance:dist,messageId:id});
+  }
+}
+function tunnelCoordinationOverride(p,roll){
+  if(!p||p.team!=='R'||ch(p.x,p.y)!=='T'||!p.ai)return null;
+  const ctx=localBrainContext(p);if(!ctx)return null;
+  const inbox=getBrainInbox(ctx.brain.id).filter(m=>m.type==='warning'&&m.payload?.kind==='tunnel_coordination'&&m.status==='unread');
+  if(!inbox.length)return null;
+  // Latest valid team warning wins; recompute current threat to avoid stale orders.
+  const msg=inbox[inbox.length-1];inbox.forEach(m=>markBrainMessageRead(ctx.brain.id,m.id));
+  const current=tunnelFelineDistanceToRodent(p),a=msg.payload.action;
+  if(a==='wait_if_short_roll'&&current<=4&&roll<=3&&p.stall>0){
+    brainDebugLog('TUNNEL_WARNING_ACCEPTED',{player:p.name,action:'wait',roll,stall:p.stall,currentThreatDistance:current,messageId:msg.id});
+    return 0;
+  }
+  if(a==='escape_now'&&current>=6){
+    brainDebugLog('TUNNEL_WARNING_ACCEPTED',{player:p.name,action:'escape',roll,stall:p.stall,currentThreatDistance:current,messageId:msg.id});
+    return 2;
+  }
+  brainDebugLog('TUNNEL_WARNING_REJECTED',{player:p.name,action:a,roll,stall:p.stall,currentThreatDistance:current,messageId:msg.id,reason:'CONDITION_CHANGED_OR_NOT_BENEFICIAL'});
+  return null;
+}
 function hackerTrapCommitment(p){
   if(!S)return null;
   S.hackerTrapCommitments=S.hackerTrapCommitments||{};
@@ -3148,8 +3234,14 @@ function recordHackerTrapAttempt(p,x,y,success,roll){
 }
 function hackerTunnelDefenseTargets(p){
   if(!p||p.role!=='Hacker'||ch(p.x,p.y)!=='T')return [];
-  const mk=S.P.filter(f=>f.team==='F'&&!f.done&&!f.pg&&(f.role==='Maid'||f.role==='Kitten'));
-  if(!mk.length)return [];
+  const mk=S.P.filter(f=>f.team==='F'&&!f.done&&!f.pg&&!f.inb&&(f.stun||0)<=0&&(f.role==='Maid'||f.role==='Kitten'));
+  const legalDoor=(S.doors||[]).some(d=>!d.o);
+  const legalTrap=TR.some(t=>hackable(p).some(h=>h[0]===t[0]&&h[1]===t[1])&&!(S.off||[]).includes(t[0]+','+t[1]));
+  if(!mk.length){
+    // If ordinary legal hacks are exhausted, tunnel hack is a deliberate
+    // defensive wait even without Maid/Kitten in the match.
+    return !legalDoor&&!legalTrap&&!tlocked(p.x,p.y)?[{x:p.x,y:p.y,kind:'CAMP_EMERGENCY',dist:0}]:[];
+  }
   const threatState=hackerTunnelThreatState(p);
   const threatByName=new Map((threatState.threats||[]).map(t=>[t.name,t.distance]));
   const near=mk.map(f=>({f,d:threatByName.get(f.name)??1e9})).filter(o=>o.d<=6).sort((a,b)=>a.d-b.d);
@@ -3259,9 +3351,10 @@ function hkAI(p){
     const urgent=mkDistance<=6;
     const tunnelTargets=hackerTunnelDefenseTargets(p);
     if(urgent&&tunnelTargets.length)return true;
-    const relevantTrap=TR.some(t=>!S.hk.some(h=>h.k===t.join()&&S.round<h.r));
+    const relevantTrap=TR.some(t=>hackable(p).some(h=>h[0]===t[0]&&h[1]===t[1])&&!(S.off||[]).includes(t[0]+','+t[1]));
     const doorsRemain=(S.doors||[]).some(d=>!d.o);
-    return doorsRemain||relevantTrap;
+    const tunnelFallback=ch(p.x,p.y)==='T'&&!tlocked(p.x,p.y);
+    return doorsRemain||relevantTrap||tunnelFallback;
   }
   // A Hacker not yet at its committed camp must keep moving there unless
   // Maid/Kitten has reached the mouth of the tunnel it is approaching.
@@ -3712,7 +3805,26 @@ function keyBetter(p,goal){if(p.key||!goal.length||!S.keys.some(k=>!k.t)||!S.doo
 function isChaser(p,cs){const rk=S.P.filter(r=>r.team=='R'&&!r.pg&&!r.inb&&!r.done&&!r.cake&&!r.sb).map(r=>[bfs(cs,r)[r.y][r.x],r.id]).sort((a,b)=>a[0]-b[0]);return rk.slice(0,S.need==2?3:2).some(a=>a[1]==p.id)}
 function moreCake(p){const cs=S.cakes.filter(c=>!c.t).map(c=>[c.x,c.y]);return S.delivered<S.need&&cs.length>0&&!S.P.some(q=>q.team=='R'&&q.cake&&!q.pg)&&isChaser(p,cs)}
 function baseSafe(){const FD=threatDist();return Math.min(...DIRS.map(([a,b])=>FD[RB[1]+b][RB[0]+a]))>8}
-function stallAI(p,d){if(d>=5)return 2;const FD=threatDist();if((FD[p.y]?.[p.x]??1e9)>3)return 2;const D=dmap(p,d+2,true);let m=1e9;for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(D[y][x]<=d+2&&ch(x,y)!='T')m=Math.min(m,FD[y][x]);return m<=7?0:2}
+function stallAI(p,d){
+  const FD=threatDist(),startThreat=FD[p.y]?.[p.x]??1e9;
+  const task=assignRodentTasks().task[p.id]||'';
+  const objectiveIntent=!!(p.cake||p.key||['Cake','Carrier','KeyRunner','DoorOpener','Roamer','Rescue','Escort'].includes(task));
+  // Stall is a brake, not an entrance fee: only consider it when danger
+  // already exists at turn start and a short roll risks exposing the exit.
+  if(startThreat>3||d>=5){
+    rvfDiag('TUNNEL_STALL_DECISION',{player:p.name,decision:'MOVE',reason:startThreat>3?'NO_IMMEDIATE_THREAT':'ROLL_LONG_ENOUGH',startThreat,roll:d,task,objectiveIntent});
+    return 2;
+  }
+  const D=dmap(p,Math.max(1,d+1),true);let minExitThreat=1e9,exit=null;
+  for(let y=0;y<N;y++)for(let x=0;x<N;x++){
+    if(D[y][x]>d||ch(x,y)==='T')continue;
+    const threat=FD[y]?.[x]??0;
+    if(threat<minExitThreat){minExitThreat=threat;exit=[x,y]}
+  }
+  const shouldBrake=minExitThreat<=7;
+  rvfDiag('TUNNEL_STALL_DECISION',{player:p.name,decision:shouldBrake?'STALL':'MOVE',reason:shouldBrake?'THREATENED_TUNNEL_EXIT':'EXIT_SAFE',startThreat,exitThreat:minExitThreat,exit,roll:d,task,objectiveIntent});
+  return shouldBrake?0:2;
+}
 function nextTurnRodentIds(){
   const n=S.P.length,res=[];
   for(let off=1;off<=n;off++){
@@ -5658,7 +5770,7 @@ function finishRoll(d){const p=cp();if(!p)return;S.roll=d;S.steps=d;S.last=null;
  if((p.team=='R'&&p.role!='Rider'||p.role=='Runner'||p.role=='Kitten')&&d==6&&!S.bonusUsed){S.bonus=true;S.bonusUsed=true}
  log(p.name+' menggunakan hasil dadu '+d+(S.bonus&&d==6?' (dapat lempar lagi)':''));
  const fs=S.first;S.first=false;if(fs&&p.team=='R'&&ch(p.x,p.y)=='T'&&p.stall>0&&!p.ai){S.phase='stall';return drive()}
- if(fs&&p.team=='R'&&ch(p.x,p.y)=='T'&&p.stall>0&&p.ai){const k=stallAI(p,d);if(k<2){p.stall--;S.bonus=false;S.steps=k;log(p.name+(k?' jalan 1 langkah':' bertahan di terowongan (Feline dekat)')+' (stalling sisa '+p.stall+')');if(!k)return endTurn()}}
+ if(fs&&p.team=='R'&&ch(p.x,p.y)=='T'&&p.stall>0&&p.ai){let k=stallAI(p,d);const teamAdvice=tunnelCoordinationOverride(p,d);if(teamAdvice!==null){rvfDiag('TUNNEL_STALL_TEAM_OVERRIDE',{player:p.name,localDecision:k,teamDecision:teamAdvice,roll:d});k=teamAdvice;}if(k<2){p.stall--;S.bonus=false;S.steps=k;log(p.name+(k?' jalan 1 langkah':' bertahan di terowongan (peringatan tim/Feline dekat)')+' (stalling sisa '+p.stall+')');if(!k)return endTurn()}}
  if(!legal(p).length){log(p.name+' buntu, sisa langkah hangus.');return endTurn()}
  drive()}
 function chooseRunnerRoll(d){if(!S||S.phase!=='runnerChoice'||!S.runnerChoice)return;S.runnerChoice=null;finishRoll(d);}
@@ -6246,6 +6358,7 @@ function drive(){
     const curAct=actor();
 if(!curAct||!curAct.ai)return;
 
+if(curAct.team==='R'&&curAct.ai)broadcastTunnelCoordination(curAct);
 const brainCtx=localBrainContext(curAct);
 if(brainCtx)evaluateLocalBrain(brainCtx);
 else if(curAct.team==='R'&&curAct.ai)brainDebugLog('BRAIN_EVALUATION_SKIPPED',{player:curAct.name,reason:'LOCAL_BRAIN_CONTEXT_MISSING'});
@@ -6265,12 +6378,12 @@ const curActs=acts(curAct);
       // Hacker normal, dengan jebakan sebagai prioritas utama.
       if(curAct.team==='R'&&curAct.role==='Hacker'&&ch(curAct.x,curAct.y)==='T'){
         const state=hackerTunnelThreatState(curAct);
-        if(state.threat&&state.atMouth){
+        if(state.threat&&(state.atMouth||(state.threats||[]).some(t=>t.sameTunnel&&(t.role==='Maid'||t.role==='Kitten')))){
           const goal=hackerChooseEscapeGoal(curAct,state);
           if(goal)S.hackerEscapePlan[String(curAct.id)]={x:goal.x,y:goal.y,chosenRound:S.round,from:[curAct.x,curAct.y]};
           S.hackerEmergencyMoveThisTurn=true;
-          brainDebugLog('HACKER_TUNNEL_START_CHECK',{player:curAct.name,choice:'escape',nearestMaidKitten:state.nearest,atMouth:state.atMouth,threats:state.threats,goal:goal?[goal.x,goal.y]:null,position:[curAct.x,curAct.y],round:S.round});
-          rvfDiag('HACKER_TUNNEL_START_CHECK',{player:curAct.name,choice:'escape',nearestMaidKitten:state.nearest,atMouth:state.atMouth,threats:state.threats,goal:goal?[goal.x,goal.y]:null,position:[curAct.x,curAct.y],round:S.round});
+          brainDebugLog('HACKER_TUNNEL_START_CHECK',{player:curAct.name,choice:'escape',reason:(state.threats||[]).some(t=>t.sameTunnel)?'MAID_KITTEN_ALREADY_INSIDE_SAME_TUNNEL':'MAID_KITTEN_AT_TUNNEL_MOUTH',nearestMaidKitten:state.nearest,atMouth:state.atMouth,threats:state.threats,goal:goal?[goal.x,goal.y]:null,position:[curAct.x,curAct.y],round:S.round});
+          rvfDiag('HACKER_TUNNEL_START_CHECK',{player:curAct.name,choice:'escape',reason:(state.threats||[]).some(t=>t.sameTunnel)?'MAID_KITTEN_ALREADY_INSIDE_SAME_TUNNEL':'MAID_KITTEN_AT_TUNNEL_MOUTH',nearestMaidKitten:state.nearest,atMouth:state.atMouth,threats:state.threats,goal:goal?[goal.x,goal.y]:null,position:[curAct.x,curAct.y],round:S.round});
           doRoll();
           return;
         }
@@ -6300,17 +6413,21 @@ const curActs=acts(curAct);
         const fallbackTunnel=curActs.filter(a=>/Siapkan Terowongan Cadangan/.test(a.label||''));
         const tunnelState=ch(curAct.x,curAct.y)==='T'?hackerTunnelThreatState(curAct):{threat:false};
         const tunnelThreatActive=!!tunnelState.threat;
+        const sameTunnelInfiltrator=!!(tunnelState.threats||[]).some(t=>t.sameTunnel&&(t.role==='Maid'||t.role==='Kitten'));
         // Tunnel defense jumps to #1 only while Maid/Kitten is an actual threat.
         // Otherwise traps remain #1; fallback tunnels never outrank useful traps.
         const emergency=tunnelThreatActive?(tunnelDefense[0]||fallbackTunnel[0]||null):null;
         const supportOrder=ensureBrainComms()?.skillOrders?.[curAct.id];
         const requestedTrap=supportOrder?.skill==='hacker_support'&&supportOrder.supportType==='trap'&&supportOrder.expiresRound>=S.round
           ?traps.find(a=>(a.label||'').includes('Retas Jebakan ('+supportOrder.x+','+supportOrder.y+')')):null;
-        let selected=emergency||requestedTrap||traps[0]||null;
-        let reason=emergency?(tunnelDefense.length?'THREAT_ACTIVE_SECURE_CAMP_TUNNEL':'THREAT_ACTIVE_PREPARE_FALLBACK_TUNNEL'):requestedTrap?'HONOR_ACCEPTED_TEAM_TRAP_REQUEST':traps.length?'PRIORITIZE_ARENA_TRAPS':'NO_HIGH_PRIORITY_HACK_TARGET';
-        if(!selected&&door2.length&&S.round%3===0){selected=door2[0];reason='OCCASIONAL_SECOND_DOOR_BEFORE_KEY_HELD';}
+        const bestTrap=hackerBestRelevantTrap(curAct,traps);
+        // If Maid/Kitten is already inside this connected tunnel, never spend
+        // the turn hacking: the start-of-turn emergency branch must run away.
+        let selected=sameTunnelInfiltrator?null:(emergency||requestedTrap||bestTrap?.action||null);
+        let reason=sameTunnelInfiltrator?'SAME_TUNNEL_MAID_KITTEN_ESCAPE_REQUIRED':emergency?(tunnelDefense.length?'THREAT_ACTIVE_SECURE_CAMP_TUNNEL':'THREAT_ACTIVE_PREPARE_FALLBACK_TUNNEL'):requestedTrap?'HONOR_ACCEPTED_TEAM_TRAP_REQUEST':bestTrap?.reason||'NO_RELEVANT_TRAP_OR_HACK_TARGET';
+        if(!selected&&!sameTunnelInfiltrator&&door2.length&&S.round%3===0){selected=door2[0];reason='OCCASIONAL_SECOND_DOOR_BEFORE_KEY_HELD';}
         if(selected){
-          brainDebugLog('HACKER_TURN_CHOICE',{player:curAct.name,choice:'hack',reason,position:[curAct.x,curAct.y],target:selected.label,round:S.round});
+          brainDebugLog('HACKER_TURN_CHOICE',{player:curAct.name,choice:'hack',reason,position:[curAct.x,curAct.y],target:selected.label,trapScore:bestTrap?.score??null,round:S.round});
           rvfDiag('HACKER_TURN_CHOICE',{player:curAct.name,choice:'hack',reason,target:selected.label,round:S.round});
           if(requestedTrap===selected){delete ensureBrainComms().skillOrders[curAct.id];brainDebugLog('TEAM_ROUTE_SUPPORT_EXECUTING',{player:curAct.name,target:[supportOrder.x,supportOrder.y],requestId:supportOrder.requestId});}
           runAb(selected);
