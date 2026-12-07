@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="id"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Rodent vs Feline – v63 Role Encyclopedia Layout</title>
+<title>Rodent vs Feline – v65 Role Audit & Turn Skill Window</title>
 <style>
 :root{box-sizing:border-box;--bg:#faf7f0;--fg:#2a2118;--card:#fff;--bd:#d9cfbf;--ac:#c0392b;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1c1814;--fg:#eee6d8;--card:#2a241d;--bd:#4a4034;color-scheme:dark}}
@@ -33,11 +33,11 @@ button.p{background:var(--ac);color:#fff;border-color:var(--ac)}button:disabled{
 .role-tag{display:inline-block;margin:1px 3px 1px 0;padding:1px 7px;border-radius:10px;background:rgba(142,68,173,.13);color:#9b59b6;font-weight:650;font-size:11px}
 .role-no-tag{color:#888;font-style:italic}
 .role-description{margin-top:8px;padding-top:7px;border-top:1px dashed var(--bd)}
-.role-ability-name{color:#c0392b;font-weight:800}
+.role-ability-name{color:#1a9850;font-weight:800}
 .role-timing,.role-blessing{margin:6px 0 0;font-size:12px}
 .role-blessing{padding:5px 7px;border-left:3px solid #d4a017;background:rgba(212,160,23,.09)}
 </style></head><body>
-<h1>🐭 Rodent vs Feline <small style="font-weight:400">– v63 Role Encyclopedia Layout</small></h1>
+<h1>🐭 Rodent vs Feline <small style="font-weight:400">– v65 Role Audit & Turn Skill Window</small></h1>
 <div id="wrap">
 <canvas id="cv" width="700" height="700"></canvas>
 <div id="side">
@@ -283,17 +283,17 @@ function pickMode(m){
 }
 
 const ROLES={R:['Thief','Survivor','Cleric','Wrestler','Sheriff','Engineer'],F:['Cowboy','Runner','Sniper','Hypnotist','Hookmaster']};
-const INFO={Thief:'Evasion: saat akan tertangkap, lempar D6; 1-3 lolos dan lari 3 kotak. Jebakan: lempar 2 dadu, pakai yang terbaik.',Survivor:'Courage: saat Pingsan, tiap awal giliran lempar D6; 5-6 bangkit dan langsung jalan. Instinct: hasil jebakan 2-3 diabaikan.',Cleric:'Resurrection: hilangkan Stun/Pingsan Rodent dalam garis lurus ≤4 kotak. Dapat digunakan sekali per giliran Cleric, tanpa cooldown.',Wrestler:'Duel: saat sekotak dengan Feline (atau akan ditangkap) lempar D6 vs Feline. 6 atau ≥ Feline menang: Feline Stun, kamu kabur D6 langkah. Kalah: Pingsan.',Sheriff:'Saat ada Rodent Pingsan: Justice Shoot (Feline garis lurus ≤3 kotak, D6 1-3 = Super Stun) dan Fast Act (reroll dadu jalan, pakai terbesar).',Engineer:'Inflator: di awal giliran matikan 1 jebakan; aktif lagi setelah dilewati Rodent. Memakai lagi mengaktifkan jebakan sebelumnya.',Cowboy:'Lasso: 1x per giliran, Rodent garis lurus ≤4 kotak, D6 1-3 ditarik ke kotakmu (tertangkap). Tidak bisa ke terowongan.',Runner:'Sprint: reroll dadu jalan, pakai terbesar. Hasil 6 boleh lempar sekali lagi.',Sniper:'Snipe Shoot: di awal giliran tembak Rodent di garis lurus (bukan terowongan). D6 5-6 = Pingsan dan boleh tembak sekali lagi. Gagal: jalan 2 langkah.',Hypnotist:'Mind Control: Rodent garis lurus ≤10 kotak lempar D6; gagal (1-3), salah satu ditarik D6 langkah ke arahmu. CD 3.',Hookmaster:'Grappling Hook: Rodent garis lurus ≤4 kotak satu arah lempar D6; 5-6 selamat, yang terkecil ditarik 1 kotak. CD 2.'};
+const INFO={Thief:'Evasion: saat akan tertangkap, lempar D6; 1-3 lolos dan lari 3 kotak. Jebakan: lempar 2 dadu, pakai yang terbaik.',Survivor:'Courage: saat Pingsan, tiap awal giliran lempar D6; 5-6 bangkit dan langsung jalan. Instinct: hasil jebakan 2-3 diabaikan.',Cleric:'Resurrection: hilangkan Stun/Pingsan Rodent dalam garis lurus ≤4 kotak. Dapat digunakan sekali per giliran Cleric, tanpa cooldown.',Wrestler:'Duel: saat sekotak dengan Feline (atau akan ditangkap) lempar D6 vs Feline. 6 atau ≥ Feline menang: Feline Stun, kamu kabur D6 langkah. Kalah: Pingsan.',Sheriff:'Saat ada Rodent Pingsan: Justice Shoot (Feline garis lurus ≤3 kotak, D6 1-3 = Super Stun) dan Fast Act (reroll dadu jalan, pakai terbesar).',Engineer:'Inflator: di awal giliran matikan 1 jebakan; aktif lagi setelah dilewati Rodent. Memakai lagi mengaktifkan jebakan sebelumnya.',Cowboy:'Lasso: 1x per giliran, Rodent garis lurus ≤4 kotak, D6 1-3 ditarik ke kotakmu (tertangkap). Tidak bisa ke terowongan.',Runner:'Sprint: sekali per giliran, reroll Dadu Jalan lalu pilih hasil awal atau hasil reroll. AI memilih hasil yang lebih tinggi. Hasil 6 memberi lemparan bonus.',Sniper:'Snipe Shoot: di awal giliran tembak Rodent di garis lurus (bukan terowongan). D6 5-6 = Pingsan dan boleh tembak sekali lagi. Gagal: jalan 2 langkah.',Hypnotist:'Mind Control: Rodent garis lurus ≤10 kotak lempar D6; gagal (1-3), salah satu ditarik D6 langkah ke arahmu. CD 3.',Hookmaster:'Grappling Hook: Rodent garis lurus ≤4 kotak satu arah lempar D6; 5-6 selamat, yang terkecil ditarik 1 kotak. CD 2.'};
 ROLES.R.push('Whisperer','Knight','Teleporter');ROLES.F.push('Rangers','Blackhole','Gluttony');
-Object.assign(INFO,{Whisperer:'Whisper: Feline dalam jarak jalur ≤6 lempar D6; 1-4 gagal. Lempar D6 lagi lalu semua yang gagal digerakkan (prototype: didorong menjauh). CD 4.',Knight:'Bila tak ada Rodent Aktif lain ≤2 kotak lurus: Sword (Feline sekotak/di depan, D6 1-3 Stun) atau Bow (Feline lurus ≤5, D6 5-6 Stun), salah satu per giliran. Shield: 1x/ronde, Feline yang menangkapmu lempar D6, 1-3 gagal.',Rangers:'Hunting Arrow: mulai 3 panah, +1 tiap awal giliran (maks 3). Tembak Rodent lurus ≤6; tiap panah D6 1-3 kena. 1=Stun, 2=Super Stun, 3=Pingsan.',Blackhole:'Devour: di akhir giliran pilih kotak garis lurus ≤8; semua pemain di kotak itu dan 4 sisinya lempar D6, 1-3 terseret ke kotakmu. CD 5.'});
+Object.assign(INFO,{Whisperer:'Whisper: Feline dalam garis lurus ≤8 kotak (Blessing +2); 1-4 gagal. Lempar D6 lagi lalu semua yang gagal digerakkan. CD 3.',Knight:'Bila tak ada Rodent Aktif lain ≤2 kotak lurus: Sword (Feline sekotak/di depan, D6 1-3 Stun) atau Bow (Feline lurus ≤5, D6 5-6 Stun), salah satu per giliran. Shield: 1x/ronde, Feline yang menangkapmu lempar D6, 1-3 gagal.',Rangers:'Hunting Arrow: mulai 3 panah, +1 tiap awal giliran (maks 3). Tembak Rodent lurus ≤6; tiap panah D6 1-3 kena. 1=Stun, 2=Super Stun, 3=Pingsan.',Blackhole:'Devour: di akhir giliran pilih kotak garis lurus ≤8; semua pemain di kotak itu dan 4 sisinya lempar D6, 1-3 terseret ke kotakmu. CD 5.'});
 INFO.Hypnotist='Mind Control: Rodent dalam garis lurus ≤10 lempar D6; yang gagal (1-3) dipilih satu, lalu KAMU yang menggerakkannya langkah demi langkah sejauh D6 (hanya mengendalikan, bukan teleport). CD 3.';INFO.Whisperer='Whisper: Feline dalam jarak jalur ≤6 lempar D6; 1-4 gagal. Lempar D6 lagi lalu kamu mengarahkan semua yang gagal bersamaan, satu arah per langkah. CD 4.';
-const TM={Thief:'Reaktif (akan ditangkap/ditarget)',Survivor:'Awal giliran (saat Pingsan) · pasif jebakan',Cleric:'Kapan saja · garis LURUS ≤4 · 1x per giliran',Wrestler:'Interupsi · sekotak (jarak 0), 1x per ronde',Sheriff:'Kapan saja · garis LURUS ≤3; Fast Act saat lempar dadu',Engineer:'AWAL giliran · jebakan mana pun (klik peta)',Cowboy:'Kapan saja · garis LURUS ≤4',Runner:'Saat lempar dadu jalan',Sniper:'AWAL giliran · garis LURUS',Hypnotist:'AWAL giliran · garis LURUS ≤10',Hookmaster:'AKHIR giliran · garis LURUS ≤4 satu arah',Whisperer:'Kapan saja · jarak JALUR ≤6 (bisa berbelok)',Knight:'Kapan saja · syarat Rodent Aktif ≤2 kotak lurus; Sword/Bow; Shield reaktif',Rangers:'AWAL giliran · garis LURUS ≤6',Blackhole:'AKHIR giliran · garis LURUS ≤8, area +' };
+const TM={Thief:'Reaktif (akan ditangkap/ditarget)',Survivor:'Awal giliran (saat Pingsan) · pasif jebakan',Cleric:'Kapan saja · garis LURUS ≤4 · 1x per giliran',Wrestler:'Interupsi · sekotak (jarak 0), 1x per ronde',Sheriff:'Kapan saja · garis LURUS ≤3; Fast Act saat lempar dadu',Engineer:'AWAL giliran · jebakan mana pun (klik peta)',Cowboy:'Kapan saja · garis LURUS ≤4',Runner:'Saat lempar dadu jalan',Sniper:'AWAL giliran · garis LURUS',Hypnotist:'AWAL giliran · garis LURUS ≤10',Hookmaster:'AKHIR giliran · garis LURUS ≤4 satu arah',Whisperer:'Kapan saja · garis LURUS ≤8 (Blessing +2)',Knight:'Kapan saja · syarat Rodent Aktif ≤2 kotak lurus; Sword/Bow; Shield reaktif',Rangers:'AWAL giliran · garis LURUS ≤6',Blackhole:'AKHIR giliran · garis LURUS ≤8, area +' };
 INFO.Teleporter='Portal: di AKHIR giliran, pasang Portal 1 di kotak tepat di depanmu dan Portal 2 ≤10 kotak jalur dari Portal 1 (kotak kosong, bukan Markas+4 kotak, tak melewati Pintu terkunci). Rodent pertama di kotak Portal bisa Teleport; kedua Portal hilang, CD 4.';INFO.Gluttony='Big Stomach: sekali per giliran, saat sekotak/melewati Rodent Pingsan, telan dia (hilang dari arena, Kue/Kunci terjatuh). Tiap 2 giliran lempar D6; 1-3 muntahkan 3 kotak di depan (bangun). Kena Stun: langsung muntah ke arah penyerang. Hanya satu.';TM.Teleporter='AKHIR giliran (pasang) · Teleport kapan saja · jarak JALUR';TM.Gluttony='Kapan saja · sekotak / saat melewati Rodent Pingsan';
 ROLES.R.push('Guardian','Hacker');ROLES.F.push('Warper');
 INFO.Guardian='Shield Area: 1x per ronde, saat kemampuan Feline/penangkapan mengincar kotakmu atau Rodent lurus ≤1 kotak darimu, lempar D6; 1-3 semuanya kebal. (Berlaku untuk tangkapan, Lasso, Sniper, Rangers.)';INFO.Hacker='Hacking: di AWAL giliran, tanpa lempar dadu jalan, retas 1x: Pintu terkunci (D6 6 = terbuka tanpa Kunci) atau Jebakan di garis lurus (D6 1-3 = mati untuk Rodent, aktif untuk Feline 4 ronde).';INFO.Warper='Shifting: setelah menangkap atau melewati Rodent Pingsan, pindahkan dia sampai 10 kotak jalur ke kotak kosong (klik peta).';
 TM.Guardian='Reaktif · area lurus ≤1 kotak';TM.Hacker='AWAL giliran (menggantikan lempar dadu) · garis LURUS';TM.Warper='Setelah menangkap/melewati Rodent Pingsan · jarak JALUR ≤10';
 ROLES.R.push('Rider');ROLES.F.push('Kitten','Maid','Arbiter');
-Object.assign(INFO,{Wrestler:'Duel: kapanpun saat 0 kotak dengan Feline. Wrestler lempar D6 dulu, lalu Feline: 6 = menang otomatis, 1 = Pingsan otomatis, selain itu menang jika ≥ Feline. Feline kalah kena Super Stun dan Wrestler lanjut sisa Dadu Jalan. Feline yang sama maks 1x per ronde.',Engineer:'Inflator: di giliran sendiri (kapan saja) nonaktifkan 1 jebakan (klik peta); aktif lagi setelah dilewati Rodent. Melebihi jumlah, jebakan lama aktif lagi.',Teleporter:'Portal: di akhir giliran pasang 2 Portal (1 di kotak depanmu, 1 ≤10 kotak dari Portal pertama). Rodent Pingsan di Portal otomatis pindah. Teleport: Rodent pertama di Portal pindah dan lanjut jalan. Portal hilang setelah dipakai atau diganti; CD 4 sejak dipasang atau dipakai.',Sheriff:'Saat ada Rodent Pingsan: Justice Shoot (1x, Feline garis lurus ≤4 kotak, D6 1-3 = Super Stun) dan Fast Act (reroll dadu jalan, pakai terbesar).',Whisperer:'Whisper: Feline dalam jarak jalur ≤6 kotak lempar D6; 1-4 gagal. Lempar D6 lagi lalu kamu mengarahkan semua yang gagal bersamaan. CD 3.',Knight:'Bila tak ada Rodent Aktif lain ≤2 kotak lurus: Sword (Feline sekotak/di depan, D6 1-3 Super Stun) atau Bow (Feline lurus ≤5 kotak, D6 5-6 Stun), salah satu per giliran. Shield: sekali per ronde, Feline yang menangkapmu lempar D6, 1-3 gagal.',Blackhole:'Devour: di akhir giliran pilih kotak pada garis lurus hingga 8 kotak; semua pemain di kotak itu dan 4 sisi bersebelahan melempar D6, hasil 1-3 terseret ke kotakmu. CD 4.',Hookmaster:'Grappling Hook: setelah berjalan, Rodent garis lurus ≤6 kotak satu arah lempar D6 (5-6 selamat, yang terkecil ditarik 1 kotak. CD 2.',Kitten:'Young and Small: bebas berjalan di terowongan, jalan lagi bila dadu jalan 6, dan terkena Jebakan seperti Rodent.',Rider:'Vehicle: kapanpun di giliranmu bawa 1 Rodent sekotak (turun otomatis di akhir giliran) agar ikut bergerak. Dadu jalan D12, tanpa lempar ulang.',Maid:'Berhenti lebih awal di kotak depan Terowongan lalu: Patching Hole (tutup 1 terowongan kosong, terbuka lagi jika kamu menutup yang lain) atau Vacuum (semua pemain di dalam lempar D6; 1-3 tertarik ke kotakmu). CD 3 bersama.',Arbiter:'Seal Skill: di awal giliran segel seluruh kemampuan 1 Rodent Aktif dalam jarak jalur ≤6 kotak. Tiap awal gilirannya ia lempar D6, 5-6 bebas. Tak bisa dipakai lagi selama masih ada yang tersegel; setelah bebas CD 5.'});
+Object.assign(INFO,{Wrestler:'Duel: kapanpun saat 0 kotak dengan Feline. Wrestler lempar D6 dulu, lalu Feline: 6 = menang otomatis, 1 = Pingsan otomatis, selain itu menang jika ≥ Feline. Feline kalah kena Super Stun dan Wrestler lanjut sisa Dadu Jalan. Feline yang sama maks 1x per ronde.',Engineer:'Inflator: di giliran sendiri (kapan saja) nonaktifkan 1 jebakan (klik peta); aktif lagi setelah dilewati Rodent. Melebihi jumlah, jebakan lama aktif lagi.',Teleporter:'Portal: di akhir giliran pasang 2 Portal (1 di kotak depanmu, 1 ≤10 kotak dari Portal pertama). Rodent Pingsan di Portal otomatis pindah. Teleport: Rodent pertama di Portal pindah dan lanjut jalan. Portal hilang setelah dipakai atau diganti; CD 4 sejak dipasang atau dipakai.',Sheriff:'Saat ada Rodent Pingsan: Justice Shoot (1x, Feline garis lurus ≤4 kotak, D6 1-3 = Super Stun) dan Fast Act (reroll dadu jalan, pakai terbesar).',Whisperer:'Whisper: Feline dalam garis lurus ≤8 kotak (Blessing +2) lempar D6; 1-4 gagal. Lempar D6 lagi lalu kamu mengarahkan semua yang gagal bersamaan. CD 3.',Knight:'Bila tak ada Rodent Aktif lain ≤2 kotak lurus: Sword (Feline sekotak/di depan, D6 1-3 Super Stun) atau Bow (Feline lurus ≤5 kotak, D6 5-6 Stun), salah satu per giliran. Shield: sekali per ronde, Feline yang menangkapmu lempar D6, 1-3 gagal.',Blackhole:'Devour: di akhir giliran pilih kotak pada garis lurus hingga 8 kotak; semua pemain di kotak itu dan 4 sisi bersebelahan melempar D6, hasil 1-3 terseret ke kotakmu. CD 4.',Hookmaster:'Grappling Hook: setelah berjalan, Rodent garis lurus ≤6 kotak satu arah lempar D6 (5-6 selamat, yang terkecil ditarik 1 kotak. CD 2.',Kitten:'Young and Small: bebas berjalan di terowongan, jalan lagi bila dadu jalan 6, dan terkena Jebakan seperti Rodent.',Rider:'Vehicle: kapanpun di giliranmu bawa 1 Rodent sekotak (turun otomatis di akhir giliran) agar ikut bergerak. Dadu jalan D12, tanpa lempar ulang.',Maid:'Berhenti lebih awal di kotak depan Terowongan lalu: Patching Hole (tutup 1 terowongan kosong, terbuka lagi jika kamu menutup yang lain) atau Vacuum (semua pemain di dalam lempar D6; 1-3 tertarik ke kotakmu). CD 3 bersama.',Arbiter:'Seal Skill: di awal giliran segel seluruh kemampuan 1 Rodent Aktif dalam jarak jalur ≤6 kotak. Tiap awal gilirannya ia lempar D6, 5-6 bebas. Tak bisa dipakai lagi selama masih ada yang tersegel; setelah bebas CD 5.'});
 Object.assign(TM,{Wrestler:'Kapan saja · sekotak (jarak 0)',Engineer:'Kapan saja · jebakan mana pun (klik peta)',Sheriff:'Kapan saja · garis LURUS ≤4; Fast Act saat lempar dadu',Knight:'Kapan saja · syarat Rodent Aktif ≤2 kotak lurus; Sword/Bow; Shield reaktif',Hookmaster:'AKHIR giliran · garis LURUS ≤6 satu arah',Kitten:'Pasif',Rider:'Kapan saja · sekotak/dilewati',Maid:'Kapan saja (menghentikan jalan) · kotak di depan terowongan',Arbiter:'AWAL giliran · jarak JALUR ≤6'});
 ROLES.R.push('Soulmancer','Sweetheart');ROLES.F.push('Sentinel');
 Object.assign(INFO,{Hacker:'Hacking: di AWAL giliran, tanpa lempar dadu jalan, retas 1x lewat klik di peta: Pintu terkunci (D6 6 = terbuka tanpa Kunci); Terowongan (kamu di dalamnya atau ≤2 kotak di depannya, D6 1-3: Feline tak bisa masuk/keluar/ditarget 3 giliran); atau Jebakan MANA SAJA di arena (D6 1-3: mati untuk Rodent, aktif untuk Feline 4 giliran).',Warper:'Shifting: setelah menangkap atau melewati Rodent Pingsan, pindahkan dia sampai 10 kotak jalur ke kotak kosong (klik peta). Selama masih sekotak dengan Rodent Pingsan, kamu bisa terus memindahkannya.',Sentinel:'Recall (awal giliran, CD 4): langsung kembali ke Markas Feline. Alarm (akhir giliran, CD 3): pasang 1 token Alarm di kotak kosong ≥4 kotak dari semua Rodent; bila Rodent lewat/berhenti di sana, semua Feline langsung bergerak D6 (prototype: otomatis mengejar pemicu).',Sweetheart:'I Choose You: di awal giliran, tanpa Partner, pilih 1 Rodent dalam garis lurus ≤8 kotak. Break Up: di awal giliran putus (CD 5). Partner: pakai kemampuan Partner saat tidak CD (terhitung CD Partner), walau Partner Pingsan. Support each other: Partner ≤4 kotak berbagi Buff Kue dan Dadu Reaksi jebakan dilempar 2x pilih terbaik.',Soulmancer:'Soul Blast: di awal giliran, kamu Pingsan sementara dan merasuki 1 Rodent Pingsan lain memakai kemampuannya; tak bisa dibangunkan Rodent lain. Di awal/akhir giliran boleh kembali ke tubuh (rasukan kembali Pingsan, CD 3). Tubuhmu ditangkap = keduanya Pingsan. Tubuh sekotak dengan tubuhmu = keduanya bangun.'});
@@ -333,7 +333,29 @@ const ROLE_SYNERGY={
 };
 INFO.Hacker='Hacking: di AWAL giliran (tidak di Markas), tanpa lempar dadu jalan, retas 1x lewat klik peta: Pintu terkunci (D6 6 = terbuka tanpa Kunci); Terowongan MANA SAJA (D6 1-3: Feline tak bisa masuk/keluar/ditarget 3 giliran); Jebakan MANA SAJA (D6 1-3: mati untuk Rodent, aktif untuk Feline hanya 1x trigger, lalu CD 2 ronde dan normal lagi).';INFO.Engineer='Inflator: di giliran sendiri (kapan saja, juga saat di Markas) nonaktifkan 1 jebakan (klik peta); aktif lagi setelah dilewati Rodent. Melebihi jumlah, jebakan lama aktif lagi.';
 const TY={Martial:'Thief,Survivor,Wrestler,Sheriff,Knight,Cowboy,Kitten,Gluttony,Runner,Sniper,Rangers',Arcane:'Teleporter,Cleric,Blackhole,Arbiter',Tech:'Engineer,Rider,Guardian,Hacker,Sentinel,Hookmaster,Maid',Psionic:'Soulmancer,Whisperer,Sweetheart,Hypnotist,Warper'};
-for(const[t,a]of Object.entries(TY))a.split(',').forEach(r=>{if(INFO[r])INFO[r]='['+t+'] '+INFO[r]});
+const ROLE_ENCYCLOPEDIA_TEXT = {"Thief":"Evasion\nKetika akan tertangkap oleh Feline atau terkena kemampuan Feline yang tidak mengharuskan Thief melempar dadu, Thief dapat melempar D6 untuk menghindar, selama tidak sedang terkena Stun atau Super Stun. Jika hasil lemparan adalah 1–3, Thief berhasil menghindar dan dapat bergerak bebas sejauh 3 kotak.\nDodge\nKetika terkena Jebakan, Thief dapat melempar dua D6 dan memilih salah satu hasilnya.\n[Blessing]\nEvasion: Rentang keberhasilan menghindar meningkat dari 1–3 menjadi 1–4.","Survivor":"Courage\nPada awal gilirannya sendiri ketika sedang Pingsan, Survivor dapat mencoba bangkit dengan melempar D6. Jika memperoleh hasil 5–6, Survivor bangun dari kondisi Pingsan dan dapat langsung melanjutkan gilirannya.\nResistance\nKetika melempar Dadu Reaksi akibat Jebakan, hasil 2–3 diabaikan. Survivor dapat melanjutkan sisa gerakannya.\n[Blessing]\nResistance: Survivor mengabaikan seluruh efek Jebakan.","Wrestler":"Duel\nWrestler dapat menantang Feline untuk berduel ketika berada di kotak yang sama dengannya. Duel dimulai oleh Wrestler. Kedua pemain kemudian bergantian melempar D6 untuk menentukan pemenang, dengan ketentuan berikut:\n• Wrestler otomatis menang jika memperoleh angka 6.\n• Wrestler otomatis menjadi Pingsan jika memperoleh angka 1.\n• Selain kedua kondisi tersebut, Wrestler menang apabila hasil lemparannya sama dengan atau lebih tinggi daripada hasil lemparan Feline.\n• Feline yang kalah akan terkena Super Stun.\n• Jika menang, Wrestler tetap dapat melanjutkan sisa gerakannya.\n• Wrestler hanya dapat menantang Feline yang sama satu kali dalam satu giliran.\n[Blessing]\nDuel: Feline yang kalah menjadi Pingsan, bukan terkena Super Stun.","Engineer":"Inflator\nPada gilirannya sendiri, Engineer dapat menonaktifkan satu Jebakan. Jebakan yang dinonaktifkan tidak akan memicu Dadu Reaksi ketika dilewati Rodent dan tidak akan memicu kemampuan Feline yang berhubungan dengan interaksi Jebakan. Jika Engineer menggunakan kemampuan ini melebihi jumlah Jebakan yang dapat dinonaktifkan, Jebakan yang sebelumnya dinonaktifkan akan kembali aktif. Engineer tetap dapat menggunakan Inflator meskipun sudah berada di dalam Markas.\n[Blessing]\nInflator: Engineer dapat menonaktifkan hingga dua Jebakan. Jumlah maksimal Jebakan yang dapat dinonaktifkan secara bersamaan menjadi dua.","Teleporter":"Portal\nPada akhir gilirannya sendiri, Teleporter dapat membuat dua Portal yang saling terhubung.\n• Portal pertama ditempatkan pada kotak Teleporter.\n• Portal kedua dapat ditempatkan hingga maksimal 10 kotak di depan Portal pertama.\n• Portal tidak dapat ditempatkan melewati Pintu yang masih terkunci.\n• Portal tidak dapat ditempatkan di kotak Markas atau kotak yang berisi objek, seperti Jebakan, Kunci, dan Kue.\n• Jika Rodent yang Pingsan berada di salah satu kotak Portal, Rodent tersebut otomatis dipindahkan ke Portal lainnya.\nBegitu Portal sudah diletakkan, giliran Teleporter langsung berakhir.\nTeleport\nRodent pertama yang berada di kotak Portal dapat berpindah ke Portal lainnya dan melanjutkan sisa gerakannya.\nReset\nSeluruh Portal akan menghilang setelah digunakan untuk melakukan Teleport atau ketika Portal baru dibuat. Setelah Portal dipanggil atau digunakan untuk memindahkan pemain, kemampuan Portal memasuki Cooldown selama 4 Giliran.\n[Blessing]\nReset: Cooldown Portal berkurang menjadi 3 Giliran.","Soulmancer":"Soul Blast\nPada awal gilirannya sendiri, selama tidak berada di Markas, Soulmancer dapat memilih untuk membuat dirinya Pingsan dan merasuki satu Rodent lain yang sedang Pingsan. Selama merasuki tubuh tersebut, Soulmancer dapat menggunakan kemampuan Rodent yang dirasuki. Ketentuan tambahan:\n• Rodent yang dikendalikan terhitung sebagai Rodent Aktif\n• Pada awal atau akhir gilirannya, Soulmancer dapat memilih untuk kembali ke tubuh aslinya.\n• Rodent yang sebelumnya dikendalikan akan kembali berada dalam kondisi Pingsan.\n• Jika Soulmancer memilih untuk kembali ke tubuh aslinya, Soul Blast memasuki Cooldown selama 3 Giliran.\n• Jika Rodent yang dikendalikan tertangkap atau kembali menjadi Pingsan, Soulmancer otomatis kembali ke tubuh aslinya dalam kondisi Pingsan.\n• Jika tubuh asli Soulmancer dibangunkan oleh Rodent lain, Soul Blast langsung berakhir dan Soulmancer kembali bangun di tubuh aslinya. Rodent yang sebelumnya dikendalikan tetap Pingsan.\n• Jika Soulmancer dan Rodent yang dikendalikan berada di kotak yang sama, keduanya kembali ke tubuh masing-masing dan bangun dari kondisi Pingsan.\n[Blessing]\nSoul Blast: Cooldown berkurang menjadi 2 Giliran.","Cleric":"Resurrection\nSekali pada setiap gilirannya sendiri, Cleric dapat menghilangkan status Stun, Super Stun, atau Pingsan dari satu Rodent yang berada maksimal 4 kotak lurus di depannya. Setelah digunakan, kemampuan ini memasuki \n[Blessing]\nResurrection: Efek kemampuan berlaku kepada seluruh Rodent, bukan hanya satu target.","Sheriff":"Sheriff dapat menggunakan kemampuan berikut selama terdapat Rodent yang sedang Pingsan di arena.\nJustice Shoot\nSekali pada setiap gilirannya sendiri, Sheriff dapat menembak satu Feline yang berada maksimal 4 kotak lurus di depannya. Lempar D6. Jika memperoleh hasil 1–3, Feline tersebut terkena Super Stun.\nFast Act\nSekali pada setiap gilirannya sendiri, ketika melempar Dadu Jalan, Sheriff dapat melakukan Reroll dan memilih hasil lemparan awal atau hasil Reroll.\n[Blessing]\nJustice Shoot: Feline yang terkena tembakan langsung menjadi Pingsan.","Rider":"Vehicle\nDadu Jalan Rider secara otomatis berubah menjadi D12. Rider tidak mendapatkan lemparan Dadu Jalan tambahan ketika memperoleh angka 12. Sebagai gantinya, pada gilirannya sendiri Rider dapat membawa satu Rodent yang berada di kotak yang sama dengannya atau yang dilewatinya. Rodent tersebut ikut bergerak bersama Rider. Jika Rider melewati Jebakan, Rodent yang dibawanya mengikuti hasil Dadu Reaksi Rider.\nPassenger Seat\nRider hanya dapat membawa maksimal satu Rodent menggunakan Vehicle. Jika Rider memasuki Portal atau menggunakan kemampuan perpindahan sejenis, seluruh Rodent yang sedang dibawanya ikut berpindah.\n[Blessing]\nPassenger Seat: Jumlah maksimal Rodent yang dapat dibawa meningkat menjadi dua.","Guardian":"Shield Area\nSekali per Ronde, ketika kemampuan Feline menargetkan kotak tempat Guardian berada atau kotak Rodent yang berada satu kotak lurus di depannya, Guardian dapat mencoba menangkis kemampuan tersebut. Lempar D6. Jika memperoleh hasil 1–3, seluruh Rodent di area tersebut, termasuk Guardian, kebal terhadap kemampuan yang sedang digunakan. Shield Area juga dapat digunakan ketika Feline mencoba menangkap salah satu Rodent di area tersebut. Jika berhasil, Feline gagal menangkap target.\n[Blessing]\nShield Area: Dapat digunakan sekali per Giliran.","Whisperer":"Whisper\nPada gilirannya sendiri, Whisperer dapat memaksa seluruh Feline yang berada maksimal 8 kotak di depannya untuk melempar D6. Feline yang memperoleh hasil 5–6 berhasil bertahan dari efek kemampuan ini. Whisperer kemudian dapat menggerakkan seluruh Feline yang gagal bertahan. Untuk menentukan jarak gerak masing-masing Feline, Whisperer melempar D6 lagi. Setelah digunakan, kemampuan ini memasuki Cooldown selama 3 Giliran.\n[Blessing]\nWhisper: Cooldown berkurang menjadi 2 Giliran.","Knight":"Knight dapat menggunakan kemampuan berikut ketika tidak ada Rodent Aktif lain yang berada dua kotak lurus di depannya.\nSword\nPada gilirannya sendiri, Knight dapat menebas satu Feline yang berada satu kotak darinya atau satu kotak di depannya. Lempar D6. Jika memperoleh hasil 1–3, Feline tersebut terkena Super Stun. Setelah menggunakan Sword, Knight tidak dapat menggunakan Bow pada giliran yang sama.\nBow\nPada gilirannya sendiri, Knight dapat memanah satu Feline yang berada maksimal 5 kotak lurus di depannya. Lempar D6. Jika memperoleh hasil 5–6, Feline tersebut terkena Stun. Setelah menggunakan Bow, Knight tidak dapat menggunakan Sword pada giliran yang sama.\nShield\nSekali per Ronde, ketika akan ditangkap oleh Feline yang berada satu kotak dengannya, Knight dapat menggunakan Shield. Feline harus melempar D6. Jika memperoleh hasil 1–3, Knight berhasil menghindari penangkapan.\n[Blessing]\n• Sword: Feline yang terkena serangan menjadi Pingsan.\n• Bow: Feline yang terkena serangan menjadi Super Stun dan jangkauan serangan meningkat menjadi 6 kotak lurus.","Hacker":"Hacking\nPada awal gilirannya sendiri, selama tidak berada di Markas, Hacker dapat memilih untuk tidak melempar Dadu Jalan dan melakukan satu aksi peretasan terhadap arena. Hacker dapat memilih salah satu jenis peretasan berikut.\nHack Pintu\nPilih satu Pintu yang masih terkunci di arena, kemudian lempar D6. Jika memperoleh hasil 6, Pintu tersebut langsung terbuka dan dapat dilewati tanpa menggunakan Kunci.\nHack Terowongan\nPilih satu Terowongan di arena, kemudian lempar D6. Jika memperoleh hasil 1–3, Terowongan tersebut terkunci selama 3 Giliran berikutnya. Selama efek berlangsung:\n• Feline tidak dapat masuk atau keluar melalui Terowongan tersebut.\n• Feline tidak dapat menargetkan Terowongan tersebut menggunakan kemampuan khusus.\n• Hacker tidak dapat menargetkan Terowongan yang sama selama efek peretasan sebelumnya masih aktif.\nHack Jebakan\nPilih satu Jebakan di arena, kemudian lempar D6. Jika memperoleh hasil 1–3, Jebakan tersebut tidak lagi aktif untuk Rodent dan justru menjadi aktif untuk Feline. Ketika Feline pertama kali melewati atau berhenti di kotak Jebakan tersebut, Feline harus melempar Dadu Reaksi Jebakan untuk menentukan hasilnya. Setelah Feline memicu Jebakan tersebut, Jebakan memasuki Cooldown selama 2 Ronde dan kembali aktif untuk Rodent.\n[Blessing]\nHacking: Hack Pintu berhasil jika memperoleh hasil 4–6.","Sweetheart":"I Choose You\nPada awal gilirannya sendiri, jika belum memiliki Partner, Sweetheart dapat memilih satu Rodent yang berada maksimal 5 kotak di depannya untuk menjadi Partner.\nBreak Up\nPada awal gilirannya sendiri, Sweetheart dapat mengakhiri hubungan Partner. Jika kemampuan ini digunakan, I Choose You memasuki Cooldown selama 5 Giliran.\nPartner\nSweetheart dapat meminjam kemampuan Partner selama kemampuan tersebut tidak sedang dalam Cooldown dan Partner masih memiliki kemampuan yang bersangkutan. Ketika Sweetheart meminjam kemampuan, Cooldown kemampuan tersebut juga berlaku jika memang memiliki Cooldown. Sweetheart tetap dapat meminjam kemampuan Partner meskipun Partner sedang Pingsan.\nSupport System\nJika Partner berada maksimal 4 kotak di depan Sweetheart, keduanya dapat melempar Dadu Kemampuan atau Dadu Reaksi sebanyak dua kali dan memilih salah satu hasilnya. Jika Sweetheart sedang membawa Kue, Partner juga memperoleh Blessing dari Kue.\n[Blessing]\nPartner: Sweetheart dapat meminjam kemampuan Partner meskipun Partner sedang tidak dapat menggunakannya, misalnya ketika terkena Seal Skill milik Arbiter. Aturan Cooldown saat peminjaman tetap berlaku.","Cowboy":"Lasso\nSekali pada setiap gilirannya sendiri, jika terdapat Rodent yang berada maksimal 4 kotak lurus di depan Cowboy, Cowboy dapat melempar D6. Jika memperoleh hasil 1–3, Rodent tersebut ditarik ke kotak Cowboy.","Kitten":"Young and Small\nKitten dapat bergerak bebas di dalam Terowongan. Selain itu, Kitten dapat melempar Dadu Jalan sekali lagi ketika memperoleh angka 6. Kitten juga dapat terkena Jebakan sebagaimana Rodent.","Gluttony":"Eat\nSekali pada setiap gilirannya sendiri, ketika berada di kotak yang sama dengan Rodent Pingsan atau melewati kotak Rodent Pingsan, Gluttony dapat menelan Rodent tersebut. Rodent yang tertelan akan dikeluarkan sementara dari arena. Selama berada dalam kondisi tertelan:\n• Rodent tidak dapat ditargetkan oleh kemampuan.\n• Rodent tidak dapat menggunakan kemampuannya.\nBloated\nSetiap kali mencapai akhir dua giliran ketika sedang menelan Rodent, Gluttony harus melempar Dadu Reaksi D6. Jika memperoleh hasil 1–3, Gluttony memuntahkan Rodent sejauh 3 kotak di depannya. Rodent yang dimuntahkan tidak lagi berada dalam kondisi Pingsan. Jika Rodent menyebabkan Gluttony terkena Stun, Super Stun, atau Pingsan, Gluttony otomatis memuntahkan Rodent ke arah Rodent yang menyerangnya. Gluttony hanya dapat menelan satu Rodent dalam satu waktu. Rodent yang membawa Kue atau Kunci akan menjatuhkan objek tersebut di kotak tempat ia ditelan.","Runner":"Sprint\nSekali pada setiap gilirannya sendiri, Runner dapat melakukan Reroll terhadap Dadu Jalan dan memilih hasil lemparan awal atau hasil Reroll. Selain itu, sekali pada setiap gilirannya, ketika memperoleh angka 6 pada Dadu Jalan, Runner dapat melempar Dadu Jalan sekali lagi.","Sniper":"Snipe Shoot\nPada awal gilirannya sendiri, Sniper dapat mengorbankan kesempatan bergeraknya untuk menembak satu Rodent yang berada dalam garis pandang lurus. Lempar D6. Jika memperoleh hasil 5–6, tembakan mengenai target dan Rodent tersebut menjadi Pingsan.\nJika Rodent memiliki kemampuan reaksi, Rodent tersebut dapat menggunakannya untuk merespons tembakan. Jika tembakan gagal mengenai target, Sniper dapat bergerak sejauh 2 kotak. Sekali pada setiap gilirannya, jika berhasil membuat Rodent Pingsan menggunakan kemampuan ini, Sniper dapat melakukan satu tembakan tambahan.\nHappy Hunting\nSetiap kali berhasil mengenai target, Sniper memperoleh kesempatan untuk melakukan Reroll satu kali terhadap Dadu Snipe Shoot yang gagal pada giliran selanjutnya atau setelah melakukan satu tembakan berikutnya.","Sentinel":"Recall\nPada awal gilirannya sendiri, Sentinel dapat langsung kembali ke Markas Feline. Setelah digunakan, kemampuan ini memasuki Cooldown selama 4 Giliran.\nAlarm\nKetika Rodent melewati atau mengaktifkan Jebakan yang tidak sedang dalam Cooldown, seluruh Feline yang tidak sedang terkena Stun, Super Stun, atau Pingsan langsung melempar Dadu Jalan secara bergantian sebagai reaksi. Setelah digunakan, kemampuan ini memasuki Cooldown selama 3 Giliran.","Blackhole":"Devour\nPada akhir gilirannya sendiri, Blackhole dapat memilih satu kotak yang berada maksimal 8 kotak di depannya. Seluruh Feline dan Rodent yang berada di kotak tersebut maupun satu kotak di sebelah kanan, kiri, atas, dan bawahnya harus melempar D6.\n• Hasil 4–6: Pemain berhasil bertahan dan tetap berada di posisinya.\n• Hasil 1–3: Pemain dipindahkan secara paksa ke kotak Blackhole.\nSetelah digunakan, kemampuan ini memasuki Cooldown selama 4 Giliran.","Hypnotist":"Mind Control\nPada awal gilirannya sendiri, Hypnotist dapat memaksa seluruh pemain Aktif yang berada maksimal 10 kotak di depannya untuk melempar D6. Hypnotist kemudian dapat memilih satu pemain yang memperoleh hasil 1–3 dan menggerakkannya dengan melempar D6 sekali lagi. Setelah digunakan, kemampuan ini memasuki Cooldown selama 3 Giliran.","Hookmaster":"Grappling Hook\nSetelah menyelesaikan gerakannya pada giliran sendiri, Hookmaster dapat memaksa seluruh pemain yang berada maksimal 6 kotak lurus dalam satu arah di depannya untuk melempar D6. Pemain yang memperoleh hasil 5–6 berhasil menghindar. Hookmaster kemudian memilih satu pemain yang gagal menghindar dan melempar D6. Pemain tersebut ditarik mendekat sejauh hasil lemparan dadu. Setelah digunakan, kemampuan ini memasuki Cooldown selama 2 Giliran.","Maid":"Maid dapat menghentikan gerakannya lebih awal ketika berada di satu kotak sebelum Terowongan. Setelah itu, Maid dapat memilih salah satu kemampuan berikut.\nPatching Hole\nMaid dapat menutup akses satu Terowongan yang berada di depannya, selama tidak ada pemain di dalam Terowongan tersebut. Terowongan yang ditutup tidak dapat dimasuki untuk selamanya, sampai Maid menggunakan kemampuan ini lagi pada Terowongan lain. Jika Maid menutup Terowongan baru, Terowongan sebelumnya kembali dapat dimasuki.\nVacuum\nMaid dapat menarik seluruh pemain yang berada di dalam Terowongan di depannya. Setiap pemain di dalam Terowongan harus melempar Dadu Reaksi D6. Jika memperoleh hasil 1–3, pemain tersebut tertarik ke kotak yang sama dengan Maid.\nCooldown\nPatching Hole dan Vacuum menggunakan Cooldown yang sama. Setelah salah satu kemampuan digunakan, keduanya memasuki Cooldown selama 3 Giliran.","Arbiter":"Seal Skill\nPada awal gilirannya sendiri, Arbiter dapat menargetkan satu Rodent Aktif yang berada maksimal 6 kotak di depannya. Rodent yang terkena Seal Skill kehilangan seluruh kemampuannya. Setelah digunakan, kemampuan ini memasuki Cooldown selama 4 Giliran. Pada akhir setiap giliran Rodent yang terkena Seal Skill, Rodent tersebut dapat melempar D6. Jika memperoleh hasil 5–6, efek Seal Skill berakhir.","Warper":"Shifting\nSetelah berhasil menangkap Rodent atau melewati Rodent yang sedang Pingsan, Warper dapat memindahkan Rodent tersebut ke satu kotak kosong yang berada maksimal 10 kotak di depannya. Kotak tujuan harus kosong dan tidak boleh berisi:\n• Pemain.\n• Kunci.\n• Kue.\n• Jebakan.\n• Terowongan.\n• Markas.","Rangers":"Hunting Arrow\nRangers memiliki Bow yang dapat digunakan untuk menembakkan Arrow kepada Rodent. Jumlah Arrow yang mengenai target menentukan efek yang diterima:\n• 1 Arrow: Target terkena Stun.\n• 2 Arrow: Target terkena Super Stun.\n• 3 Arrow: Target menjadi Pingsan.\nPada awal gilirannya sendiri, Rangers dapat menembakkan Bow hingga 3 kali kepada target Rodent yang berada maksimal 6 kotak lurus di depannya.\nUntuk setiap tembakan, lempar D6. Jika memperoleh hasil 1–3, Arrow mengenai target. Rangers memperoleh tambahan 1 Arrow pada awal setiap giliran. Jumlah Arrow yang dapat disimpan maksimal 3. Rangers memulai permainan dengan 3 Arrow."};
+const ROLE_ENCYCLOPEDIA_TAGS = {
+  Carrier:['Thief','Rider','Teleporter','Survivor'],
+  Escort:['Rider','Knight','Whisperer','Soulmancer','Guardian','Wrestler','Cleric','Sheriff','Sweetheart','Engineer'],
+  Roamer:['Thief','Teleporter','Survivor','Knight','Whisperer','Soulmancer','Wrestler','Hacker'],
+  Control:['Engineer','Hacker'],
+  Rescue:['Cleric','Guardian','Sweetheart','Sheriff','Whisperer','Soulmancer','Rider','Knight','Wrestler','Engineer'],
+  Chaser:['Runner','Kitten','Cowboy','Sniper','Rangers'],
+  Disruptor:['Hookmaster','Hypnotist','Arbiter','Warper','Gluttony'],
+  Observer:['Maid','Blackhole','Sentinel']
+};
+const ROLE_MANUAL_SKILLS = new Set(['Evasion','Dodge','Courage','Resistance','Duel','Inflator','Portal','Teleport','Reset','Soul Blast','Resurrection','Justice Shoot','Fast Act','Vehicle','Passenger Seat','Shield Area','Whisper','Sword','Bow','Shield','Hacking','Hack Pintu','Hack Terowongan','Hack Jebakan','I Choose You','Break Up','Partner','Support System','Lasso','Young and Small','Eat','Bloated','Sprint','Snipe Shoot','Happy Hunting','Recall','Alarm','Devour','Mind Control','Grappling Hook','Patching Hole','Vacuum','Cooldown','Seal Skill','Shifting','Hunting Arrow']);
+function roleManualHtml(role){
+  const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+  return String(ROLE_ENCYCLOPEDIA_TEXT[role]||'Tanpa deskripsi.').split('\n').map(line=>{
+    const m=line.match(/^([^:]+):\s*(.*)$/);
+    if(ROLE_MANUAL_SKILLS.has(line))return '<strong class="role-ability-name">'+esc(line)+'</strong>';
+    if(m&&ROLE_MANUAL_SKILLS.has(m[1]))return '<strong class="role-ability-name">'+esc(m[1])+'</strong>: '+esc(m[2]);
+    return esc(line);
+  }).join('<br>');
+}
+
+// Type Role ditampilkan terpisah di metadata ensiklopedia; jangan sisipkan label [Type] ke deskripsi kemampuan.
 for(let i=3;i<=8;i++){
   $('n').add(new Option(i+' pemain ('+FORM[i][0]+' Rodent vs '+FORM[i][1]+' Feline)',i));
   $('netCountSel').add(new Option(i+' pemain ('+FORM[i][0]+' Rodent vs '+FORM[i][1]+' Feline)',i));
@@ -678,22 +700,17 @@ function renderRoleEncyclopedia(){
  const q=($('roleSearch')?.value||'').trim().toLowerCase(),team=$('roleTeam')?.value||'all',type=$('roleType')?.value||'all';
  const groups=Object.entries(ROLES).filter(([t])=>team==='all'||team===t);
  const html=groups.map(([t,roles])=>roles.filter(r=>{
-   const desc=INFO[r]||'Tanpa deskripsi.';
+   const desc=ROLE_ENCYCLOPEDIA_TEXT[r]||'Tanpa deskripsi.';
    const cat=(Object.entries(TY).find(([k,v])=>v.split(',').includes(r))||[])[0]||'Belum dikategorikan';
-   const tags=Object.entries(ROLE_TAGS||{}).filter(([tag,list])=>list.includes(r)).map(([tag])=>tag);
+   const tags=Object.entries(ROLE_ENCYCLOPEDIA_TAGS).filter(([tag,list])=>list.includes(r)).map(([tag])=>tag);
    return(type==='all'||type===cat)&&(!q||(r+' '+desc+' '+cat+' '+tags.join(' ')).toLowerCase().includes(q));
  }).map(r=>{
-   const desc=descH(INFO[r]||'Tanpa deskripsi.',0);
    const cat=(Object.entries(TY).find(([k,v])=>v.split(',').includes(r))||[])[0]||'Belum dikategorikan';
-   const tags=Object.entries(ROLE_TAGS||{}).filter(([tag,list])=>list.includes(r)).map(([tag])=>tag);
-   // Nama kemampuan yang ditulis sebagai label sebelum titik dua dibuat tegas dan berwarna.
-   const abilityDesc=desc.replace(/(^|[.!?]\s*)([A-Z][A-Za-z0-9 -]{1,32}):/g,'$1<strong class="role-ability-name">$2</strong>:');
+   const tags=Object.entries(ROLE_ENCYCLOPEDIA_TAGS).filter(([tag,list])=>list.includes(r)).map(([tag])=>tag);
    return '<article class="role-entry"><h4 class="role-entry-title">'+(t==='R'?'🐭 Rodent':'🐱 Feline')+' · '+r+'</h4>'+
      '<p class="role-meta"><strong>Type Role:</strong> <span class="role-type-value">'+cat+'</span></p>'+
      '<p class="role-meta"><strong>Tag Role:</strong> '+(tags.length?tags.map(tag=>'<span class="role-tag">'+tag+'</span>').join(' '):'<span class="role-no-tag">Tidak ada</span>')+'</p>'+
-     '<div class="role-description">'+abilityDesc+'</div>'+
-     (TM[r]?'<p class="role-timing">⏱ '+TM[r]+'</p>':'')+
-     (BLS[r]?'<p class="role-blessing"><strong>Blessing:</strong> '+BLS[r]+'</p>':'')+'</article>';
+     '<div class="role-description">'+roleManualHtml(r)+'</div></article>';
  }).join('')).join('');
  $('cards').innerHTML=html||'<small>Tidak ada role yang cocok.</small>';
 }
@@ -1149,15 +1166,15 @@ function acts(p){if(p.pg||p.stun>0||(p.inb&&p.role!='Engineer')||p.seal)return[]
  if(R=='Sheriff'&&!S.used&&S.P.some(q=>q.team=='R'&&q.pg))L(4+(p.buff==1)).filter(t=>t.team=='F').forEach(t=>P('k','🔫 Tembak '+t.name,()=>{if(p.xu>0)p.xu--;else S.used=true;const d=ab(p,x=>x<=3);if(d<=3){inflict(t,p,2);log('🔫 '+t.name+' kena Super Stun ('+d+')')}else log('🔫 Meleset ('+d+')')}));
  if(R=='Engineer'&&!S.used){if(p.ai){const t=engTrap(p);if(t)P('a','🔧 Matikan jebakan',()=>{if(p.xu>0)p.xu--;else S.used=true;S.off.push(t[0]+','+t[1]);while(S.off.length>1+(p.buff==2))S.off.shift();log('🔧 '+p.name+' menonaktifkan jebakan di kolom '+t[0]+', baris '+t[1])})}else P('a','🔧 Pilih jebakan (klik di peta)',()=>{S.pick='trap'})}
  if(R=='Sniper'&&!S.used)L(24).filter(E).forEach(t=>P('a','🎯 Tembak '+t.name,()=>{let d=rnd(6);if(d<5&&p.hh){p.hh=false;const d2=rnd(6);log('🎯 Happy Hunting: reroll '+d+' → '+d2);d=d2}if(d>=5&&!evade(t,p)){p.hh=true;t.pg=true;log('🎯 '+t.name+' Pingsan! ('+d+')');if(S.sn){S.used=true;S.first=false;endTurn()}else S.sn=1}else{log('🎯 Meleset ('+d+'), jalan 2 langkah');S.used=true;S.first=false;S.steps=2;S.roll=2;S.phase='move';S.last=null;S.bonusUsed=true}}));
- if(R=='Hypnotist'&&p.cd==0){const T=L(10).filter(E);if(T.length)P('a','🌀 Hipnotis ('+T.length+' target)',()=>{p.cd=4;const bad=T.filter(t=>rr(t)<=3&&!evade(t,p,1));if(!bad.length)return log('Hipnotis: tidak ada target gagal.');log('Hipnotis: '+bad.length+' target gagal');if(bad.length==1||p.ai)pickCtl(p,bad[0]);else{S.cpick={by:p,list:bad};S.phase='cpick'}})}
- if(R=='Hookmaster'&&p.cd==0){const g={};L(6).filter(t=>!t.done&&!t.pg&&!t.inb).forEach(t=>(g[Math.sign(t.x-p.x)+','+Math.sign(t.y-p.y)]??=[]).push(t));Object.values(g).forEach(T=>P('e','🪝 Kait '+T.map(t=>t.name),()=>{p.cd=3;const r=T.map(t=>[rr(t),t]).filter(a=>a[0]<=4&&!(a[1].team==='R'&&evade(a[1],p,1))).sort((a,b)=>a[0]-b[0]);log('🪝 Hook: '+r.length+' gagal');if(r[0])pull(r[0][1],p,rnd(6))}))}
- if(R=='Whisperer'&&p.cd==0){const T=reach(p,8+(p.buff==1?2:0),true).filter(t=>t.team=='F');if(T.length)P('k','🗣 Whisper ('+T.length+' Feline)',()=>{p.cd=4;const bad=T.filter(t=>rnd(6)<=4),d=rnd(6);log('🗣 Whisper: '+bad.length+' gagal, digerakkan '+d);if(!bad.length)return;if(p.ai)bad.forEach(t=>pull(t,p,d,1));else{S.grp={list:bad,n:d,sp:S.phase};S.phase='grp'}})}
+ if(R=='Hypnotist'&&p.cd==0){const T=reach(p,10,true).filter(t=>!t.done&&!t.pg&&!t.inb);if(T.length)P('a','🌀 Hipnotis ('+T.length+' target)',()=>{p.cd=3;const bad=T.filter(t=>rr(t)<=3&&!evade(t,p,1));if(!bad.length)return log('Hipnotis: tidak ada target gagal.');log('Hipnotis: '+bad.length+' target gagal');if(bad.length==1||p.ai)pickCtl(p,bad[0]);else{S.cpick={by:p,list:bad};S.phase='cpick'}})}
+ if(R=='Hookmaster'&&p.cd==0){const g={};L(6).filter(t=>!t.done&&!t.pg&&!t.inb).forEach(t=>(g[Math.sign(t.x-p.x)+','+Math.sign(t.y-p.y)]??=[]).push(t));Object.values(g).forEach(T=>P('e','🪝 Kait '+T.map(t=>t.name),()=>{p.cd=2;const r=T.map(t=>[rr(t),t]).filter(a=>a[0]<=4&&!(a[1].team==='R'&&evade(a[1],p,1))).sort((a,b)=>a[0]-b[0]);log('🪝 Hook: '+r.length+' gagal');if(r[0])pull(r[0][1],p,rnd(6))}))}
+ if(R=='Whisperer'&&p.cd==0){const T=reach(p,8+(p.buff==1?1:0),true).filter(t=>t.team=='F'&&!t.done&&!t.pg&&!t.inb);if(T.length)P('k','🗣 Whisper ('+T.length+' Feline)',()=>{p.cd=3;const bad=T.filter(t=>rnd(6)<=4),d=rnd(6);log('🗣 Whisper: '+bad.length+' gagal, digerakkan '+d);if(!bad.length)return;if(p.ai)bad.forEach(t=>pull(t,p,d,1));else{S.grp={list:bad,n:d,sp:S.phase};S.phase='grp'}})}
  if(R=='Knight'&&!S.kn&&L(2).every(t=>!E(t))){reach(p,1+(p.buff==1),false).filter(t=>t.team=='F').forEach(t=>P('k','⚔ Sword '+t.name,()=>{S.kn=1;const d=ab(p,x=>x<=3);if(d<=3){inflict(t,p,2);log('⚔ '+t.name+' Super Stun ('+d+')')}else log('⚔ Sword meleset ('+d+')')}));L(5+(p.buff==5?1:0)).filter(t=>t.team=='F').forEach(t=>P('k','🏹 Bow '+t.name,()=>{S.kn=1;const d=ab(p,x=>x>=5);if(d>=5){inflict(t,p,1);log('🏹 '+t.name+' Stun ('+d+')')}else log('🏹 Bow meleset ('+d+')')}))}
  if(R=='Blackhole'&&p.cd==0){if(p.ai){const cells=blackholeCells(p);let b=null,bn=0;for(const [x,y] of cells){const n=S.P.filter(t=>t!==p&&!t.inb&&!t.done&&Math.abs(t.x-x)+Math.abs(t.y-y)<=1).length;if(n>bn){bn=n;b=[x,y]}}if(b)P('e','🕳 Devour',()=>devour(p,b[0],b[1]))}else P('e','🕳 Devour: pilih kotak (klik peta)',()=>{S.pick='bh'})}
- if(R=='Teleporter'&&p.cd==0&&p.ai&&(!S.portal||portalOwner(S.portal.by)===p)){const pr=aiPortal(p);if(pr)P('e','🌀 '+(S.portal?'Ganti Portal':'Portal'),()=>{const replacing=!!S.portal;S.portal={by:p,c:pr,createdRound:S.round};p.cd=5-(p.buff==4?1:0);log('🌀 '+p.name+(replacing?' mengganti Portal lama dengan pasangan baru.':' memasang Portal baru.'));portalRescue()})}
+ if(R=='Teleporter'&&p.cd==0&&p.ai&&(!S.portal||portalOwner(S.portal.by)===p)){const pr=aiPortal(p);if(pr)P('e','🌀 '+(S.portal?'Ganti Portal':'Portal'),()=>{const replacing=!!S.portal;S.portal={by:p,c:pr,createdRound:S.round};p.cd=4-(p.buff==4?1:0);log('🌀 '+p.name+(replacing?' mengganti Portal lama dengan pasangan baru.':' memasang Portal baru.'));portalRescue()})}
  if(R=='Rangers'){p.ar=Math.max(0,Math.min(3,Number.isFinite(p.ar)?p.ar:3));p.hits=p.hits||{};if(p.ar>0)L(6).filter(E).forEach(t=>{P('a','🏹 Panah → '+t.name+' (sisa '+p.ar+', kena '+(p.hits[t.id]||0)+'x)',()=>shoot(p,t,1));if(p.ar>1)P('a','🏹 Semua panah → '+t.name,()=>shoot(p,t,p.ar))})}
- if(R=='Teleporter'&&p.cd==0&&!p.ai)P('e','🌀 Buat Portal (klik peta)',()=>{S.pick='pt1'});
- if(p.team=='R'&&S.portal){const i=S.portal.c.findIndex(c=>c[0]==p.x&&c[1]==p.y);const portalTask=p.ai?(assignRodentTasks().task[p.id]||'') : '';if(i>=0&&(!p.ai||tpGood(p,S.portal.c[1-i])||tpImmediateUseful(p,S.portal.c[1-i]))&&(!p.ai||hackerPortalAllowed(p,portalTask)))P('k','🌀 Teleport',()=>{const c=S.portal.c[1-i],from=[p.x,p.y];p.x=c[0];p.y=c[1];(p.cargo||[]).forEach(g=>{g.x=c[0];g.y=c[1]});S.portal.by.cd=5-(S.portal.by.buff==4?1:0);{const C=ensureBrainComms();if(C){brainDebugLog('PORTAL_USED',{player:p.name,playerId:p.id,from,to:c,primaryId:C.portalPlan?.primaryId||null});C.portalOrders={};C.portalPlan=null;C.portalBroadcastKey=null;}}S.portal=null;pickup(p);log('🌀 '+p.name+' berteleportasi.')})}
+ if(R=='Teleporter'&&p.cd==0&&!p.ai)P('e','🌀 Buat Portal (pilih Portal 2)',()=>{const host=portalOwner(p);S.pt1=[host.x,host.y];S.pick='pt2';log('🌀 Portal 1 ditetapkan di kotak Teleporter. Pilih kotak Portal 2 (maksimal 10 kotak di depan).')});
+ if(p.team=='R'&&S.portal){const i=S.portal.c.findIndex(c=>c[0]==p.x&&c[1]==p.y);const portalTask=p.ai?(assignRodentTasks().task[p.id]||'') : '';if(i>=0&&(!p.ai||tpGood(p,S.portal.c[1-i])||tpImmediateUseful(p,S.portal.c[1-i]))&&(!p.ai||hackerPortalAllowed(p,portalTask)))P('k','🌀 Teleport',()=>{const c=S.portal.c[1-i],from=[p.x,p.y];p.x=c[0];p.y=c[1];(p.cargo||[]).forEach(g=>{g.x=c[0];g.y=c[1]});S.portal.by.cd=4-(S.portal.by.buff==4?1:0);{const C=ensureBrainComms();if(C){brainDebugLog('PORTAL_USED',{player:p.name,playerId:p.id,from,to:c,primaryId:C.portalPlan?.primaryId||null});C.portalOrders={};C.portalPlan=null;C.portalBroadcastKey=null;}}S.portal=null;pickup(p);log('🌀 '+p.name+' berteleportasi.')})}
  if(R=='Hacker'&&!S.used&&!atBase(p)&&!p.ai)P('a','💻 Retas (klik peta)',()=>{S.pick='hack'});
  if(R=='Hacker'&&!S.used&&!atBase(p)&&p.ai&&hkAI(p)&&S.phase=='roll'){
   const turnStart=S.hackerTurnStart;
@@ -1180,13 +1197,13 @@ function acts(p){if(p.pg||p.stun>0||(p.inb&&p.role!='Engineer')||p.seal)return[]
   }
  }
  if(R=='Rider'){p.cargo=p.cargo||[];const cap=1+(p.buff==2);if(p.cargo.length<cap)S.P.filter(q=>q!==p&&q.team=='R'&&!q.inb&&!q.done&&q.x==p.x&&q.y==p.y&&!p.cargo.includes(q)).forEach(q=>P('k','🚗 Bawa '+q.name,()=>{p.cargo.push(q);log('🚗 '+p.name+' membawa '+q.name)}));if(!p.ai)p.cargo.forEach(q=>P('k','🚗 Turunkan '+q.name,()=>{p.cargo=p.cargo.filter(c=>c!==q);log('🚗 '+q.name+' turun')}))}
- if(R=='Arbiter'&&p.cd==0)reach(p,6,false).filter(t=>E(t)&&!t.seal).forEach(t=>P('a','🔏 Segel '+t.name,()=>{t.seal=true;p.cd=5;log('🔏 '+p.name+' menyegel kemampuan '+t.name)}));
+ if(R=='Arbiter'&&p.cd==0)reach(p,6,false).filter(t=>E(t)&&!t.seal).forEach(t=>P('a','🔏 Segel '+t.name,()=>{t.seal=true;p.cd=4;log('🔏 '+p.name+' menyegel kemampuan '+t.name)}));
  if(R=='Maid'&&p.cd==0){const seen=[];for(const[a,b]of DIRS){const x=p.x+a,y=p.y+b;if(ch(x,y)!='T'||tlocked(x,y)||seen.some(s=>s.has(x+','+y)))continue;const comp=tcomp(x,y);seen.push(comp);const ins=S.P.filter(q=>!q.done&&!q.inb&&comp.has(q.x+','+q.y));
-  if(ins.length)P('k','🧹 Vacuum ('+ins.length+')',()=>{p.cd=4;ins.forEach(q=>{const d=rr(q);if(d<=3&&!(q.team=='R'&&evade(q,p,1))){q.x=p.x;q.y=p.y;log('🧹 '+q.name+' tersedot ('+d+')')}else log('🧹 '+q.name+' lolos ('+d+')')});S.steps=0;S.cut=true;capture(p);after(p)});
-  else if(!p.ai||S.P.some(r=>r.team=='R'&&!r.pg&&!r.inb&&!r.done&&Math.abs(r.x-x)+Math.abs(r.y-y)<=10))P('k','🧹 Tutup terowongan ('+x+','+y+')',()=>{S.patch=comp;p.cd=4;S.steps=0;S.cut=true;log('🧹 '+p.name+' menutup terowongan');after(p)})}}
+  if(ins.length)P('k','🧹 Vacuum ('+ins.length+')',()=>{p.cd=3;ins.forEach(q=>{const d=rr(q);if(d<=3&&!(q.team=='R'&&evade(q,p,1))){q.x=p.x;q.y=p.y;log('🧹 '+q.name+' tersedot ('+d+')')}else log('🧹 '+q.name+' lolos ('+d+')')});S.steps=0;S.cut=true;capture(p);after(p)});
+  else if(!p.ai||S.P.some(r=>r.team=='R'&&!r.pg&&!r.inb&&!r.done&&Math.abs(r.x-x)+Math.abs(r.y-y)<=10))P('k','🧹 Tutup terowongan ('+x+','+y+')',()=>{S.patch=comp;p.cd=3;S.steps=0;S.cut=true;log('🧹 '+p.name+' menutup terowongan');after(p)})}}
  if(R=='Cleric'&&!S.used){const T=L(4+(p.buff==1?1:0)).filter(t=>t.team=='R'&&(t.pg||t.stun>0));if(T.length){const heal=t=>{t.pg=false;t.stun=0};if(p.buff==6)P('k','✨ Bangkitkan semua ('+T.length+')',()=>{T.forEach(heal);S.used=true;log('✨ '+p.name+' membangkitkan '+T.length+' Rodent')});else T.forEach(t=>P('k','✨ Bangkitkan '+t.name,()=>{heal(t);S.used=true;log('✨ '+p.name+' membangkitkan '+t.name)}))}}
  if(R=='Warper')S.P.filter(q=>q.team=='R'&&q.pg&&!q.done&&!q.sb&&q.x==p.x&&q.y==p.y).forEach(q=>{if(p.ai){const b=warpCell(p);if(b)P('k','🌌 Pindahkan '+q.name,()=>{q.x=b[0];q.y=b[1];log('🌌 '+p.name+' memindahkan '+q.name)})}else P('k','🌌 Pindahkan '+q.name,()=>{S.wp=q;S.pick='wp'})});
- if(R=='Sentinel'){if(p.cd==0&&(!p.ai||recallGood(p)))P('a','📣 Recall',()=>{p.x=FB[0];p.y=FB[1];p.cd=5;log('📣 '+p.name+' kembali ke Markas Feline.')})}
+ if(R=='Sentinel'){if(p.cd==0&&(!p.ai||recallGood(p)))P('a','📣 Recall',()=>{p.x=FB[0];p.y=FB[1];p.cd=4;log('📣 '+p.name+' kembali ke Markas Feline.')})}
  
 if(R=='Sweetheart'){
   if(!p.pt&&p.cd==0){
@@ -1202,7 +1219,7 @@ if(R=='Sweetheart'){
     P('a','💔 Putus dari '+p.pt.name,()=>{
       const q=p.pt;
       p.pt=null;
-      p.cd=6;
+      p.cd=5;
 
       [p,q].forEach(x=>{
         if(x.bs){
@@ -1219,8 +1236,9 @@ if(R=='Sweetheart'){
     const q=p.pt;
 
     if(q.role=='Teleporter'&&!q.cd){
-      P('e','🌀 Buat Portal (klik peta)',()=>{
-        S.pick='pt1';
+      P('e','🌀 Buat Portal (pilih Portal 2)',()=>{
+        const host=portalOwner(p);S.pt1=[host.x,host.y];S.pick='pt2';
+        log('🌀 Portal 1 ditetapkan di kotak Teleporter. Pilih kotak Portal 2 (maksimal 10 kotak di depan).');
       });
     }else if(q.role!='Teleporter'){
       const v=sharedAbilityView(p,q);
@@ -1297,21 +1315,22 @@ function reach(p,n,tun){
 
 function pull(t,f,n,aw){const D=bfs([[f.x,f.y]],t),s=aw?-1:1;for(let i=0;i<n;i++){if(!aw&&t.x==f.x&&t.y==f.y)break;const m=DIRS.map(([a,b])=>({x:t.x+a,y:t.y+b})).filter(m=>passable(t,m.x,m.y)&&D[m.y][m.x]<1e9).sort((a,b)=>s*(D[a.y][a.x]-D[b.y][b.x]))[0];if(!m||s*(D[m.y][m.x]-D[t.y][t.x])>=0)break;t.x=m.x;t.y=m.y}
  log('➡ '+t.name+(aw?' terdorong menjauhi ':' ditarik ke arah ')+f.name);if(!aw&&t.x==f.x&&t.y==f.y)capture(f)}
-function blackholeCells(p){const out=[];for(const [dx,dy] of DIRS){for(let i=1;i<=8;i++){const x=p.x+dx*i,y=p.y+dy*i,d=doorAt(x,y);if(ch(x,y)==='#'||(d&&!d.o)||p.team==='F'&&ch(x,y)==='T')break;out.push([x,y]);}}return out}
-function devour(p,x,y){p.cd=5;const c=[[x,y],[x+1,y],[x-1,y],[x,y+1],[x,y-1]];S.P.forEach(t=>{if(t!==p&&!t.inb&&c.some(a=>a[0]==t.x&&a[1]==t.y)){const d=rr(t);if(d<=3&&!(t.team=='R'&&evade(t,p,1))){t.x=p.x;t.y=p.y;log('🕳 '+t.name+' tersedot ('+d+')')}else log('🕳 '+t.name+' selamat ('+d+')')}});capture(p);S.pick=null}
+function blackholeCells(p){const out=[],D=dmap(p,8,true);for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(D[y][x]>0&&D[y][x]<=8)out.push([x,y]);return out}
+function devour(p,x,y){p.cd=4;const c=[[x,y],[x+1,y],[x-1,y],[x,y+1],[x,y-1]];S.P.forEach(t=>{if(t!==p&&!t.inb&&c.some(a=>a[0]==t.x&&a[1]==t.y)){const d=rr(t);if(d<=3&&!(t.team=='R'&&evade(t,p,1))){t.x=p.x;t.y=p.y;log('🕳 '+t.name+' tersedot ('+d+')')}else log('🕳 '+t.name+' selamat ('+d+')')}});capture(p);S.pick=null}
 function cell(e){const r=cv.getBoundingClientRect();return[Math.floor((e.clientX-r.left)/r.width*N),Math.floor((e.clientY-r.top)/r.height*N)]}
 function pickClick(e){const[x,y]=cell(e),p=cp();
  if(S.pick=='trap'){if(!TR.some(t=>t[0]==x&&t[1]==y))return log('Klik salah satu jebakan (kotak bergaris merah).');if(S.off.includes(x+','+y))return log('Jebakan itu sudah nonaktif.');S.off.push(x+','+y);while(S.off.length>1+(p.buff==2))S.off.shift();if(p.xu>0)p.xu--;else S.used=true;S.pick=null;log('🔧 '+p.name+' menonaktifkan jebakan di kolom '+x+', baris '+y)}
- else if(S.pick=='pt1'||S.pick=='pt2'){
-  ptClick(x,y,p);
-  // Portal selesai dipasang oleh tubuh pinjaman: baru setelah titik kedua
-  // valid, kembalikan giliran kepada Soulmancer.
-  if(!S.pick&&S.ctl&&S.posTurn)endCtl();
+ else if(S.pick=='pt2'){
+  const placed=ptClick(x,y,p);
+  if(placed){
+    if(S.ctl&&S.posTurn)return endCtl();
+    if(p.role==='Teleporter')return endTurn();
+  }
  }
- else if(S.pick=='alarm'){if(!alarmOK(x,y))return log('Alarm: pilih kotak kosong (area merah), ≥4 kotak jalur dari semua Rodent Aktif.');S.alarm={x,y};p.cd2=4;S.pick=null;log('🚨 '+p.name+' memasang Alarm.')}
+ else if(S.pick=='alarm'){if(!alarmOK(x,y))return log('Alarm: pilih kotak kosong (area merah), ≥4 kotak jalur dari semua Rodent Aktif.');S.alarm={x,y};p.cd2=3;S.pick=null;log('🚨 '+p.name+' memasang Alarm.')}
  else if(S.pick=='wp'){const D=dmap(p,10,false);if(!(D[y][x]<=10&&D[y][x]>0&&emptyCell(x,y)))return log('Pilih kotak kosong (area ungu), ≤10 kotak jalur.');S.wp.x=x;S.wp.y=y;log('🌌 '+p.name+' memindahkan '+S.wp.name+'.');S.wp=null;S.pick=null}
  else if(S.pick=='hack'){if(!hackAt(p,x,y))return log('Klik Pintu terkunci atau jebakan yang disorot hijau.')}
- else if(S.pick=='bh'){if(!blackholeCells(p).some(c=>c[0]===x&&c[1]===y))return log('Di luar jangkauan garis lurus 8 kotak.');devour(p,x,y)}
+ else if(S.pick=='bh'){if(!blackholeCells(p).some(c=>c[0]===x&&c[1]===y))return log('Di luar jangkauan 8 kotak (jalur dapat berbelok).');devour(p,x,y)}
  win();ui()}
 function drawTraps(){TR.forEach(([x,y])=>{const off=S&&S.off.includes(x+','+y),a=S&&S.pick=='trap';ctx.globalAlpha=(off||(S&&S.tcd&&S.tcd[x+','+y]>S.round))?.35:1;ctx.fillText('🪤',x*CS+CS/2,y*CS+CS/2+1);ctx.globalAlpha=1;
  ctx.lineWidth=off?3:2;ctx.strokeStyle=off?'#2a9d8f':(S&&S.hk.some(h=>h.k==x+','+y&&S.round<h.r)?'#9b5de5':(a?'#ffd400':'#d62828'));ctx.setLineDash(off?[4,3]:[]);ctx.strokeRect(x*CS+2,y*CS+2,CS-4,CS-4);ctx.setLineDash([]);ctx.lineWidth=1;
@@ -1538,29 +1557,25 @@ function portalRescue(){
   const i=c.findIndex(a=>a[0]==q.x&&a[1]==q.y);
   const host=portalOwner(S.portal.by);
   q.x=c[1-i][0];q.y=c[1-i][1];
-  syncPortalCd(host,Math.max(host.cd||0,5));
+  syncPortalCd(host,Math.max(host.cd||0,4));
   S.portal=null;
   const C=ensureBrainComms();if(C){C.portalOrders={};C.portalPlan=null;C.portalBroadcastKey=null;}
   log('🌀 Portal menyedot dan menyelamatkan '+q.name+' (Pingsan).');
   return true;
 }
 function ptClick(x,y,p){
-  const host=portalOwner(p);
-  if(S.pick=='pt1'){
-    if(!(dmap(p,1,true)[y][x]==1&&okCell(x,y)))return log('Portal 1 harus di kotak kosong tepat di depanmu (bersebelahan).');
-    S.pt1=[x,y];S.pick='pt2';
-    log('🌀 Portal 1 dipasang. Klik kotak Portal 2 (≤10 kotak jalur dari Portal 1).');
-  }else{
-    const n=10+(host.buff==1),D=dmap({x:S.pt1[0],y:S.pt1[1]},n,true);
-    if(!(D[y][x]<=n&&D[y][x]>0&&okCell(x,y)))return log('Portal 2 harus kosong dan ≤10 kotak jalur dari Portal 1.');
-    S.portal={by:host,c:[S.pt1,[x,y]],createdRound:S.round};
-    syncPortalCd(p,5-(host.buff==4?1:0));
-    S.pt1=null;S.pick=null;
-    if(!portalRescue())log('🌀 Portal 2 dipasang. Rodent pertama di kotak Portal bisa Teleport.');
-  }
+  const host=portalOwner(p),n=10+(host.buff==1?1:0);
+  if(S.pick!=='pt2'||!S.pt1)return false;
+  const D=dmap({x:S.pt1[0],y:S.pt1[1]},n,true);
+  if(!(D[y]?.[x]>0&&D[y][x]<=n&&portalCellOK(x,y,host))){log('Portal 2 harus berada di kotak yang valid, maksimal '+n+' kotak jalur dari Portal 1.');return false}
+  S.portal={by:host,c:[S.pt1,[x,y]],createdRound:S.round};
+  syncPortalCd(p,5-(host.buff==4?1:0));
+  S.pt1=null;S.pick=null;
+  if(!portalRescue())log('🌀 Portal 2 dipasang. Rodent pertama di kotak Portal bisa Teleport.');
+  return true;
 }
 function ptDraw(){if(!S||S.cur<0)return;const k=S.pick,p=cp();if(!k)ovl(p);if(k=='alarm'){const Ds=S.P.filter(r=>r.team=='R'&&!r.pg&&!r.inb&&!r.done).map(r=>dmap(r,3,true));ctx.fillStyle='rgba(220,0,0,.3)';for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(alarmOK(x,y,Ds))ctx.fillRect(x*CS,y*CS,CS,CS)}if(k=='hack'){ctx.fillStyle='rgba(0,200,120,.45)';S.doors.filter(d=>!d.o).forEach(d=>ctx.fillRect(d.x*CS,d.y*CS,CS,CS));hackable(p).forEach(c=>ctx.fillRect(c[0]*CS,c[1]*CS,CS,CS));for(let yy=0;yy<N;yy++)for(let xx=0;xx<N;xx++)if(ch(xx,yy)=='T'&&(!tlocked(xx,yy)||xx===p.x&&yy===p.y))ctx.fillRect(xx*CS,yy*CS,CS,CS)}if(k=='wp'){const D=dmap(p,10,false);ctx.fillStyle='rgba(120,0,180,.25)';for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(D[y][x]<=10&&D[y][x]>0&&emptyCell(x,y))ctx.fillRect(x*CS,y*CS,CS,CS)}
- else if(k=='pt1'||k=='pt2'){const src=k=='pt1'?p:{x:S.pt1[0],y:S.pt1[1]},n=k=='pt1'?1:10+(p.buff==1),D=dmap(src,n,true);ctx.fillStyle='rgba(0,170,255,.38)';for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(D[y][x]<=n&&D[y][x]>0&&ch(x,y)!='R'&&ch(x,y)!='F'&&okCell(x,y))ctx.fillRect(x*CS,y*CS,CS,CS);if(k=='pt2')ctx.fillText('🌀',S.pt1[0]*CS+CS/2,S.pt1[1]*CS+CS/2+1)}}
+ else if(k=='pt2'){const host=portalOwner(p),n=10+(host.buff==1?1:0),D=dmap({x:S.pt1[0],y:S.pt1[1]},n,true);ctx.fillStyle='rgba(0,170,255,.38)';for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(D[y][x]<=n&&D[y][x]>0&&portalCellOK(x,y,host))ctx.fillRect(x*CS,y*CS,CS,CS);ctx.fillText('🌀',S.pt1[0]*CS+CS/2,S.pt1[1]*CS+CS/2+1)}}
 function pickup(p){S.keys.forEach(k=>{if(!k.t&&k.x==p.x&&k.y==p.y&&!p.key){k.t=true;k.o=p;p.key=true;log('🔑 '+p.name+' mengambil Kunci.')}});S.cakes.forEach(k=>{if(!k.t&&k.x==p.x&&k.y==p.y&&!p.cake){k.t=true;k.o=p;p.cake=true;log('🍰 '+p.name+' mengambil Kue.');if(!p.buff&&MODE!='fast')offerBuff(p)}});S.P.forEach(o=>{if(o!==p&&o.team=='R'&&o.pg&&!o.done&&o.x==p.x&&o.y==p.y){o.pg=false;log('💚 '+p.name+' menyelamatkan '+o.name)}})}
 function nearestAdjOkCell(tx,ty,fromPt){
   const cand=[];
@@ -1668,118 +1683,58 @@ function portalPairBestSavings(pair){
 }
 
 function aiPortal(p){
-  const n=10+(p.buff==1);
-  const A=dmap(p,1,true);
-  const FD=threatDist();
-  const safeP1=[];
-
-  for(let y=0;y<N;y++){
-    for(let x=0;x<N;x++){
-      if(A[y][x]==1&&okCell(x,y)){
-        const tunnelBonus=ch(x,y)=='T'?3:0;
-        safeP1.push({x,y,safeScore:(FD[y]?.[x]??0)+tunnelBonus});
-      }
-    }
+  const host=portalOwner(p),n=10+(host.buff==1?1:0);
+  const p1=[host.x,host.y];
+  if(!portalCellOK(p1[0],p1[1],host))return null;
+  const B=dmap(host,n,true),FD=threatDist(),portalBudgetStart=lookaheadNow();
+  const candidates=[];
+  for(let y=0;y<N;y++)for(let x=0;x<N;x++){
+    if(B[y][x]>0&&B[y][x]<=n&&portalCellOK(x,y,host)&&(FD[y]?.[x]??0)>=2)candidates.push([x,y]);
   }
-  if(!safeP1.length)return null;
-  safeP1.sort((a,b)=>b.safeScore-a.safeScore);
-  const portalBudgetStart=lookaheadNow();
-  const portalTop=safeP1.slice(0,8);
+  if(!candidates.length)return null;
 
   const availCakes=S.cakes.filter(k=>!k.t).map(k=>[k.x,k.y]);
-  const wantCake=!p.cake&&availCakes.length;
-  const DcCake=wantCake?bfs(availCakes,p):null;
-
-  // Recast planning must evaluate the real strategic objective, not the old
-  // portal entry returned by targets(). Otherwise the Teleporter may keep
-  // optimizing toward a portal that it is supposed to replace.
-  const strategicGoals=portalStrategicGoals(p,assignRodentTasks());
-  const Dc=strategicGoals.length?bfs(strategicGoals,p):null;
-
+  const wantCake=!host.cake&&availCakes.length;
+  const DcCake=wantCake?bfs(availCakes,host):null;
+  const strategicGoals=portalStrategicGoals(host,assignRodentTasks());
+  const Dc=strategicGoals.length?bfs(strategicGoals,host):null;
   const downAllies=S.P.filter(needsExternalRescue);
 
-  // Emergency rescue overrides both normal objectives and preservation of
-  // an older portal pair. The rescue is resolved immediately after casting.
-  if(downAllies.length){
-    for(const s1 of portalTop){
-      if(lookaheadNow()-portalBudgetStart>7)break;
-      const p1=[s1.x,s1.y],B=dmap({x:p1[0],y:p1[1]},n,true);
-      for(const r of downAllies){
-        if(B[r.y]?.[r.x]>0&&B[r.y]?.[r.x]<=n&&(FD[r.y]?.[r.x]??0)>=2)return [p1,[r.x,r.y]];
-      }
-    }
+  // A downed ally on Portal 2 is transferred immediately when the pair is created.
+  for(const r of downAllies){
+    if(lookaheadNow()-portalBudgetStart>7)break;
+    if(B[r.y]?.[r.x]>0&&B[r.y][r.x]<=n&&portalCellOK(r.x,r.y,host)&&(FD[r.y]?.[r.x]??0)>=2)return [p1,[r.x,r.y]];
   }
 
-  // Preserve a pair only while a real accepted user is still able to reach
-  // its entry. Positive theoretical savings alone can leave it abandoned.
-  if(S.portal&&portalOwner(S.portal.by)===p&&portalPairBestSavings(S.portal.c)>0){
+  if(S.portal&&portalOwner(S.portal.by)===host&&portalPairBestSavings(S.portal.c)>0){
     const C=ensureBrainComms(),plan=C?.portalPlan,q=plan&&S.P.find(r=>r.id===plan.primaryId);
     const order=q&&C?.portalOrders?.[q.id];
-    const active=q&&!q.pg&&!q.inb&&!q.done&&q.stun<=0&&order?.committed&&
-      order.expiresRound>=S.round&&Array.isArray(order.entry)&&
-      S.portal.c.some(pt=>pt[0]===order.entry[0]&&pt[1]===order.entry[1]);
+    const active=q&&!q.pg&&!q.inb&&!q.done&&q.stun<=0&&order?.committed&&order.expiresRound>=S.round&&Array.isArray(order.entry)&&S.portal.c.some(pt=>pt[0]===order.entry[0]&&pt[1]===order.entry[1]);
     const entryDist=active?(dmap(q,30,true)[order.entry[1]]?.[order.entry[0]]??1e9):1e9;
-    const fresh=active&&entryDist<=10&&(S.round-(S.portal.createdRound??S.round))<=4;
-    if(fresh)return null;
-    brainDebugLog('PORTAL_RECAST_STALE',{teleporter:p.name,age:S.round-(S.portal.createdRound??S.round),primary:plan?.primaryName??null,entryDist});
+    if(active&&entryDist<=10&&(S.round-(S.portal.createdRound??S.round))<=4)return null;
+    brainDebugLog('PORTAL_RECAST_STALE',{teleporter:host.name,age:S.round-(S.portal.createdRound??S.round),primary:plan?.primaryName??null,entryDist});
   }
 
-  for(const s1 of portalTop){
-    if(lookaheadNow()-portalBudgetStart>7)break;
-    const p1=[s1.x,s1.y];
-    const B=dmap({x:p1[0],y:p1[1]},n,true);
-
-    if(wantCake&&DcCake){
-      let bestCakeP2=null,bestDist=1e9;
-      for(let y=0;y<N;y++){
-        for(let x=0;x<N;x++){
-          if(B[y][x]>0&&B[y][x]<=n&&DcCake[y][x]<1e8&&okCell(x,y)&&(FD[y]?.[x]??0)>=2){
-            if(DcCake[y][x]<bestDist){bestDist=DcCake[y][x];bestCakeP2=[x,y]}
-          }
-        }
-      }
-      if(bestCakeP2&&bestDist+1<(DcCake[p.y]?.[p.x]??1e9))return [p1,bestCakeP2];
-    }
-
-    if(Dc){
-      let p2=null;
-      for(let y=0;y<N;y++){
-        for(let x=0;x<N;x++){
-          if(B[y][x]>0&&B[y][x]<=n&&Dc[y][x]<1e8&&okCell(x,y)&&(FD[y]?.[x]??0)>=2){
-            if(!p2||Dc[y][x]<Dc[p2[1]][p2[0]])p2=[x,y];
-          }
-        }
-      }
-      // Bandingkan dengan posisi Teleporter saat ini, bukan hanya Portal 1.
-      // Biaya masuk Portal adalah satu langkah; Portal hanya dipasang jika tetap menghemat.
-      if(p2&&Dc[p2[1]][p2[0]]+1<(Dc[p.y]?.[p.x]??1e9))return [p1,p2];
-    }
-
+  if(wantCake&&DcCake){
+    let best=null,bestDist=1e9;
+    for(const [x,y] of candidates){const d=DcCake[y]?.[x]??1e9;if(d<bestDist){bestDist=d;best=[x,y]}}
+    if(best&&bestDist+1<(DcCake[host.y]?.[host.x]??1e9))return [p1,best];
+  }
+  if(Dc){
+    let best=null,bestDist=1e9;
+    for(const [x,y] of candidates){const d=Dc[y]?.[x]??1e9;if(d<bestDist){bestDist=d;best=[x,y]}}
+    if(best&&bestDist+1<(Dc[host.y]?.[host.x]??1e9))return [p1,best];
   }
 
-  // Fallback: jangan biarkan AI Teleporter melewatkan Portal hanya
-  // karena tidak menemukan pasangan yang memenuhi heuristik utama.
-  // Pilih pasangan valid yang aman dan paling mendekatkan ke target.
-  let fallback=null, fallbackScore=Infinity;
-  const fallbackMap=Dc||DcCake||bfs([RB],p);
-  const fallbackBaseline=fallbackMap[p.y]?.[p.x]??1e9;
-  for(const s1 of portalTop){
+  // Safe fallback: the pair must save movement after paying the step to enter it.
+  const fallbackMap=Dc||DcCake||bfs([RB],host),baseline=fallbackMap[host.y]?.[host.x]??1e9;
+  let fallback=null,scoreBest=Infinity;
+  for(const [x,y] of candidates){
     if(lookaheadNow()-portalBudgetStart>9)break;
-    const p1=[s1.x,s1.y];
-    const B=dmap({x:p1[0],y:p1[1]},n,true);
-    for(let y=0;y<N;y++){
-      for(let x=0;x<N;x++){
-        if(B[y][x]<=0||B[y][x]>n||!okCell(x,y)||(FD[y]?.[x]??0)<2)continue;
-        const goalDist=fallbackMap[y]?.[x]??1e9;
-        // Jangan pasang portal yang tidak menghemat langkah setelah biaya masuk.
-        if(goalDist+1>=fallbackBaseline)continue;
-        let score=goalDist-Math.min(FD[y]?.[x]??0,8)*0.05+adaptiveTilePenalty(x,y);
-        if(score<fallbackScore){
-          fallbackScore=score;
-          fallback=[p1,[x,y]];
-        }
-      }
-    }
+    const goalDist=fallbackMap[y]?.[x]??1e9;
+    if(goalDist+1>=baseline)continue;
+    const score=goalDist-Math.min(FD[y]?.[x]??0,8)*0.05+adaptiveTilePenalty(x,y);
+    if(score<scoreBest){scoreBest=score;fallback=[p1,[x,y]]}
   }
   return fallback;
 }
@@ -3316,7 +3271,7 @@ function hkAI(p){
 const OV={Cleric:[4,'s'],Sheriff:[4,'s'],Cowboy:[4,'s'],Hookmaster:[6,'s'],Sniper:[24,'s'],Knight:[5,'s'],Rangers:[6,'s'],Hypnotist:[10,'r'],Whisperer:[8,'r'],Arbiter:[6,'r']};
 function ovl(p){if(!S||p.ai||S.over||!['roll','move','end'].includes(S.phase))return;const o=OV[p.role];if(!o||p.pg||p.stun>0||p.seal||p.inb)return;const n=o[0]+(p.buff==1&&p.team=='R'?1:0);ctx.fillStyle=o[1]=='s'?'rgba(255,140,0,.2)':'rgba(0,120,255,.17)';
  if(o[1]=='s'){for(const[a,b]of DIRS)for(let i=1;i<=n;i++){const x=p.x+a*i,y=p.y+b*i,d=doorAt(x,y);if(ch(x,y)=='#'||d&&!d.o||p.team=='F'&&ch(x,y)=='T')break;ctx.fillRect(x*CS,y*CS,CS,CS)}}
- else{const D=dmap(p,n,p.team=='R');for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(D[y][x]<=n&&D[y][x]>0)ctx.fillRect(x*CS,y*CS,CS,CS)}}
+ else{const D=dmap(p,n,p.team=='R'||p.role==='Hypnotist');for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(D[y][x]<=n&&D[y][x]>0)ctx.fillRect(x*CS,y*CS,CS,CS)}}
 function warpCell(p){const D=dmap(p,10,false);let b=null,bd=0;for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(D[y][x]>bd&&D[y][x]<=10&&emptyCell(x,y)){bd=D[y][x];b=[x,y]}return b}
 function alarmOK(x,y,Ds){Ds=Ds||S.P.filter(r=>r.team=='R'&&!r.pg&&!r.inb&&!r.done).map(r=>dmap(r,3,true));return ch(x,y)!='#'&&ch(x,y)!='R'&&ch(x,y)!='F'&&!S.P.some(q=>q.x==x&&q.y==y&&!q.done)&&Ds.every(D=>D[y][x]>3)}
 function recallGood(p){const R=S.P.filter(r=>r.team=='R'&&!r.pg&&!r.inb&&!r.done&&ch(r.x,r.y)!='T').map(r=>[r.x,r.y]);if(!R.length)return false;const D=bfs(R,p);return Math.min(...DIRS.map(([a,b])=>D[FB[1]+b][FB[0]+a]))<D[p.y][p.x]-8}
@@ -3367,7 +3322,7 @@ function soulBack(p){
       S.ret=null;
     }
   }
-  owner.cd=4-(owner.buff==4?1:0);
+  owner.cd=3-(owner.buff==4?1:0);
   log('👻 '+owner.name+' kembali ke tubuhnya.');
   if(typeof ui==='function')ui();
   if(typeof draw==='function')draw();
@@ -3704,6 +3659,7 @@ function bsync(){
 
 function emptyCell(x,y){return ch(x,y)=='.'&&!TR.some(t=>t[0]==x&&t[1]==y)&&!S.keys.some(k=>!k.t&&k.x==x&&k.y==y)&&!S.cakes.some(k=>!k.t&&k.x==x&&k.y==y)&&!doorAt(x,y)&&!S.P.some(q=>q.x==x&&q.y==y&&!q.done)}
 function okCell(x,y){return ch(x,y)!='#'&&ch(x,y)!='R'&&ch(x,y)!='F'&&!TR.some(t=>t[0]==x&&t[1]==y)&&!S.keys.some(k=>!k.t&&k.x==x&&k.y==y)&&!S.cakes.some(k=>!k.t&&k.x==x&&k.y==y)&&!doorAt(x,y)&&!S.P.some(q=>q.x==x&&q.y==y&&!q.done&&!(q.team=='R'&&q.pg))}
+function portalCellOK(x,y,host){return ch(x,y)!='#'&&ch(x,y)!='R'&&ch(x,y)!='F'&&!(x===RB[0]&&y===RB[1])&&!(x===FB[0]&&y===FB[1])&&!TR.some(t=>t[0]===x&&t[1]===y)&&!S.keys.some(k=>!k.t&&k.x===x&&k.y===y)&&!S.cakes.some(k=>!k.t&&k.x===x&&k.y===y)&&!doorAt(x,y)&&!S.P.some(q=>q!==host&&q.x===x&&q.y===y&&!q.done&&!(q.team==='R'&&q.pg))}
 function rescueGood(p){
   const FD=threatDist();
   const downAll=S.P.filter(needsExternalRescue);
@@ -5698,13 +5654,21 @@ if(
 }
  else if(R.length&&R.every(r=>r.pg)){S.over='Feline'}
  if(S.over&&!S.wl){S.wl=1;if(ADAPTIVE_ENABLED){ADAPTIVE.matches++;ADAPTIVE.recent.push({winner:S.over,rounds:S.round,delivered:S.delivered,...ADAPTIVE_MATCH,avgRolloutMs:ADAPTIVE_MATCH.rollouts?+(ADAPTIVE_MATCH.rolloutMs/ADAPTIVE_MATCH.rollouts).toFixed(3):0});ADAPTIVE.recent=ADAPTIVE.recent.slice(-10);['R','F'].forEach(team=>{const map=ADAPTIVE.humanTiles?.[team]||{};Object.keys(map).forEach(k=>{map[k]=Math.round(map[k]*.88);if(map[k]<1)delete map[k]})});saveAdaptive();refreshAdaptiveStatus()}log('🏆 '+S.over+' menang dalam '+S.round+' ronde!')}}
-function doRoll(){const p=cp();if(p&&p.role==='Hacker')rvfDiag('HACKER_TURN_ROLL_REQUIRED',{player:p.name,position:[p.x,p.y],stallSlots:p.stall||0,phase:S.phase});let d=(p.pre&&p.role!='Rider')?p.pre:rnd(p.role=='Rider'?12:6);p.pre=0;if((p.role=='Runner'||p.role=='Sheriff'&&S.P.some(q=>q.team=='R'&&q.pg))&&d<4){const e=rnd(6);log('👟 '+p.name+' reroll: '+d+' → '+e+', pakai yang terbesar');d=Math.max(d,e)}S.roll=d;S.steps=d;S.last=null;S.phase='move';
+function finishRoll(d){const p=cp();if(!p)return;S.roll=d;S.steps=d;S.last=null;S.phase='move';
  if((p.team=='R'&&p.role!='Rider'||p.role=='Runner'||p.role=='Kitten')&&d==6&&!S.bonusUsed){S.bonus=true;S.bonusUsed=true}
- log(p.name+' melempar '+d+(S.bonus&&d==6?' (dapat lempar lagi)':''));
+ log(p.name+' menggunakan hasil dadu '+d+(S.bonus&&d==6?' (dapat lempar lagi)':''));
  const fs=S.first;S.first=false;if(fs&&p.team=='R'&&ch(p.x,p.y)=='T'&&p.stall>0&&!p.ai){S.phase='stall';return drive()}
  if(fs&&p.team=='R'&&ch(p.x,p.y)=='T'&&p.stall>0&&p.ai){const k=stallAI(p,d);if(k<2){p.stall--;S.bonus=false;S.steps=k;log(p.name+(k?' jalan 1 langkah':' bertahan di terowongan (Feline dekat)')+' (stalling sisa '+p.stall+')');if(!k)return endTurn()}}
  if(!legal(p).length){log(p.name+' buntu, sisa langkah hangus.');return endTurn()}
  drive()}
+function chooseRunnerRoll(d){if(!S||S.phase!=='runnerChoice'||!S.runnerChoice)return;S.runnerChoice=null;finishRoll(d);}
+function doRoll(){const p=cp();if(p&&p.role==='Hacker')rvfDiag('HACKER_TURN_ROLL_REQUIRED',{player:p.name,position:[p.x,p.y],stallSlots:p.stall||0,phase:S.phase});let d=(p.pre&&p.role!='Rider')?p.pre:rnd(p.role=='Rider'?12:6);p.pre=0;
+ if(p.role==='Runner'){
+   const e=rnd(6);log('👟 '+p.name+' Sprint: hasil awal '+d+', hasil reroll '+e+'.');
+   if(!p.ai){S.runnerChoice={initial:d,reroll:e};S.phase='runnerChoice';return ui();}
+   d=Math.max(d,e);log('👟 AI Runner memilih hasil '+d+'.');
+ }else if(p.role==='Sheriff'&&S.P.some(q=>q.team=='R'&&q.pg)&&d<4){const e=rnd(6);log('👟 '+p.name+' reroll: '+d+' → '+e+', pakai yang terbesar');d=Math.max(d,e)}
+ finishRoll(d)}
 
 function autoTransferAt(p){
   if(p.team!='R'||p.pg||p.inb)return;
@@ -5763,7 +5727,7 @@ function step(p,x,y){
 
   if(p.team=='R'&&isTrap&&!isOffNow&&!isHackActive&&!trapCD(x,y)&&p.buff!=7&&S.P.some(q=>q.role=='Sentinel'&&!q.pg&&!q.stun&&!q.cd2)){
     const sn=S.P.find(q=>q.role=='Sentinel'&&!q.pg&&!q.stun&&!q.cd2);
-    sn.cd2=4;log('🚨 Alarm Sentinel berbunyi! Semua Feline bergerak.');S.alarmPend=p;
+    sn.cd2=3;log('🚨 Alarm Sentinel berbunyi! Semua Feline bergerak.');S.alarmPend=p;
   }
 
   const d=doorAt(x,y);
@@ -5888,14 +5852,17 @@ function after(p){
   }
   if(S.bonus&&!S.cut){S.bonus=false;S.phase='roll';S.last=null;return drive()}
   S.phase='end';
+  // Human turn remains open while any eligible own-turn or end-turn ability is available.
+  // The explicit Akhiri giliran button lets the player decline remaining skills.
   if(p.ai){
     if(p.ctl&&S.posTurn)return drive();
-    // Teleporter's Portal is an end-of-turn action; let drive() execute it
-    // before advancing to the next player.
-    if(p.team=='R'&&p.role=='Teleporter'&&acts(p).some(a=>/🌀 Portal/.test(a.label||'')))return drive();
+    // AI also gets a post-movement decision window for any eligible own-turn
+    // or end-turn skill. drive() evaluates the available actions before ending.
+    if(acts(p).length)return drive();
     return endTurn();
   }
-  if(acts(p).some(a=>a.w=='e'||a.tp))return drive();
+  const remainingTurnSkills=acts(p);
+  if(remainingTurnSkills.length){ui();return;}
   if(!p.ctl&&!S.posTurn)endTurn();
   else ui();
 }
@@ -6472,7 +6439,7 @@ function ui(){if(!S)return;if(window.HOSTING)bcast();const p=cp();
  $('turn').innerHTML=S.over?'<b>🏆 '+S.over+' menang dalam '+S.round+' ronde! · Kue tersetor '+S.delivered+'/'+S.need+'</b>':'Ronde '+S.round+' · Giliran <span class="tag" style="background:'+p.col+'">'+p.name+'</span> '+(p.ai?'(AI)':'(Manusia)');
  $('roll').disabled=!!S.over||p.ai||!mine()||S.phase!='roll';$('dice').textContent=S.roll||'–';
  $('steps').textContent=S.phase=='move'?'sisa '+S.steps+' langkah':S.phase=='ctl'?'🎮 '+S.ctl.by.name+' mengendalikan '+S.ctl.t.name+': sisa '+S.steps+' langkah':'';
- const A=!S.over&&!p.ai&&mine()&&['roll','move','end','base'].includes(S.phase)?acts(p):[];window.AB=A;$('st').innerHTML=statusH();{const v=S.P[S.view]||p;$('rc').hidden=false;$('rc').innerHTML='<b>🃏 '+v.name+' · '+(v.role||'—')+'</b><br>'+descH(INFO[v.role]||'Tanpa kemampuan peran.',0)+(BLS[v.role]?'<br><span style="color:'+(v.buff?'#1a9850':'#888')+'"><b>[Blessing'+(v.buff?' AKTIF':'')+']</b> '+BLS[v.role]+'</span>':'')+(TM[v.role]?'<br><i>⏱ '+TM[v.role]+'</i>':'')+(v.role=='Rangers'?'<br>🏹 **Panah tersimpan: '+Math.max(0,Math.min(3,Number.isFinite(v.ar)?v.ar:3))+'/3**':'')+(v.role=='Engineer'&&S.off.length?'<br>🔧 Jebakan nonaktif: kolom/baris '+S.off.join(' | '):'')+(v.buff?'<br>🍰 Blessing: <b style="color:#1a9850">'+(v.bp?'aktif (permanen)':'aktif (selama membawa Kue)')+'</b>':'')+(S.bans?'<br>🚫 <b>Ban:</b> Rodent: '+(S.bans.R.join(', ')||'-')+' · Feline: '+(S.bans.F.join(', ')||'-'):'')
+ const A=!S.over&&!p.ai&&mine()&&['roll','move','end','base'].includes(S.phase)?acts(p):[];window.AB=A;$('st').innerHTML=statusH();{const v=S.P[S.view]||p;$('rc').hidden=false;$('rc').innerHTML='<b>🃏 '+v.name+' · '+(v.role||'—')+'</b><br>'+roleManualHtml(v.role)+(v.buff?'<br><span style="color:#1a9850"><b>Blessing aktif</b></span>':'')+(v.role=='Rangers'?'<br>🏹 **Panah tersimpan: '+Math.max(0,Math.min(3,Number.isFinite(v.ar)?v.ar:3))+'/3**':'')+(v.role=='Engineer'&&S.off.length?'<br>🔧 Jebakan nonaktif: kolom/baris '+S.off.join(' | '):'')+(v.buff?'<br>🍰 Blessing: <b style="color:#1a9850">'+(v.bp?'aktif (permanen)':'aktif (selama membawa Kue)')+'</b>':'')+(S.bans?'<br>🚫 <b>Ban:</b> Rodent: '+(S.bans.R.join(', ')||'-')+' · Feline: '+(S.bans.F.join(', ')||'-'):'')
 +(v.role=='Sweetheart'&&v.pt
   ? (()=>{
       const q=v.pt;
@@ -6499,7 +6466,7 @@ function ui(){if(!S)return;if(window.HOSTING)bcast();const p=cp();
   : '')+
 '<br><small>CD: '+v.cd+(v.team=='R'?' · Stalling: '+v.stall:'')+'</small>'
 }
- $('abs').innerHTML=!mine()?'<small>Menunggu giliran pemain lain…</small>':xh(p)+(S.phase=='stall'&&!p.ai?'<b>Stalling (bisa langsung saat masuk terowongan):</b> <button type="button" onclick="stall(0)">Diam</button> <button type="button" onclick="stall(1)">1 langkah</button> <button type="button" onclick="stall(2)">Jalan '+S.roll+'</button> ('+p.stall+' sisa)':'')+A.map((a,i)=>'<button type="button" onclick="runAb(AB['+i+'])">'+a.label+'</button>').join(' ');
+ $('abs').innerHTML=!mine()?'<small>Menunggu giliran pemain lain…</small>':(S.phase=='runnerChoice'&&S.runnerChoice&&!p.ai?'<b>👟 Pilih hasil Sprint:</b> <button type="button" onclick="chooseRunnerRoll('+S.runnerChoice.initial+')">Hasil awal: '+S.runnerChoice.initial+'</button> <button type="button" onclick="chooseRunnerRoll('+S.runnerChoice.reroll+')">Hasil reroll: '+S.runnerChoice.reroll+'</button>':xh(p)+(S.phase=='stall'&&!p.ai?'<b>Stalling (bisa langsung saat masuk terowongan):</b> <button type="button" onclick="stall(0)">Diam</button> <button type="button" onclick="stall(1)">1 langkah</button> <button type="button" onclick="stall(2)">Jalan '+S.roll+'</button> ('+p.stall+' sisa)':'')+A.map((a,i)=>'<button type="button" onclick="runAb(AB['+i+'])">'+a.label+'</button>').join(' '));
  const taskState=assignRodentTasks();
  $('items').innerHTML=S.P.map(q=>'<span class="tag" style="background:'+q.col+';margin:2px;cursor:pointer" onclick="S.view='+q.id+';ui()">'+q.name+(q.role&&q.role!='—'?'·'+q.role:'')+(q.pg?' 💤':'')+(q.stun?' ⚡':'')+(q.cake?' 🍰':'')+(q.key?' 🔑':'')+(q.role=='Rangers'?' 🏹'+Math.max(0,Math.min(3,Number.isFinite(q.ar)?q.ar:3)):'')+(q.inb?' 🏠':'')+(q.team=='R'&&!q.inb&&!q.done?' · '+taskLabel(taskState.task[q.id]):'')+'</span>').join('');
  const humanRodent=!S.over&&p.team=='R'&&!p.ai&&!p.inb&&!p.done;
