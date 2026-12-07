@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="id"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Rodent vs Feline – Prototype (2.7) · v50</title>
+<title>Rodent vs Feline – Prototype (2.7) · v59 Brain Route Coordination</title>
 <style>
 :root{box-sizing:border-box;--bg:#faf7f0;--fg:#2a2118;--card:#fff;--bd:#d9cfbf;--ac:#c0392b;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1c1814;--fg:#eee6d8;--card:#2a241d;--bd:#4a4034;color-scheme:dark}}
@@ -794,8 +794,99 @@ function passable(p,x,y){const c=ch(x,y);if(c=='#')return false;if(c=='T')return
 function legal(p){if(p.team=='F'&&tlocked(p.x,p.y))return[];const a=DIRS.map(([a,b])=>({x:p.x+a,y:p.y+b})).filter(m=>passable(p,m.x,m.y));
  const b=a.filter(m=>!(S.last&&m.x==S.last.x&&m.y==S.last.y));return b.length?b:a}
 
+// ============================================================
+// TEAM ROUTE INTENT: berbagi rute lintas giliran memakai brainComms
+// dan allocator targets() yang sudah ada. Tidak mengubah posisi/dadu.
+// ============================================================
+function buildTeamRoutePlan(p,taskInfo){
+  if(!p||p.team!=='R'||!p.ai||p.done||p.pg||p.inb)return null;
+  let targetSets=[];
+  try{targetSets=targets(p)||[]}catch(e){brainDebugLog('TEAM_ROUTE_PLAN_ERROR',{player:p.name,error:String(e)});return null;}
+  // targets() mengembalikan beberapa kelompok berurutan berdasarkan prioritas.
+  // Hanya kelompok prioritas pertama yang dipakai; meratakan semua kelompok
+  // membuat planner memilih tujuan sampingan yang kebetulan lebih dekat.
+  const primarySet=targetSets.find(set=>Array.isArray(set)&&set.length)||[];
+  const points=[];
+  for(const pt of primarySet){
+    if(Array.isArray(pt)&&pt.length>=2&&Number.isInteger(pt[0])&&Number.isInteger(pt[1])&&pt[0]>=0&&pt[0]<N&&pt[1]>=0&&pt[1]<N)points.push([pt[0],pt[1]]);
+  }
+  const unique=[...new Map(points.map(pt=>[pt.join(','),pt])).values()];
+  if(!unique.length)return null;
+  let goal=null,best=1e9;
+  for(const pt of unique){const Dpt=bfs([pt],p),d=Dpt[p.y]?.[p.x]??1e9;if(d<best){best=d;goal=pt;}}
+  if(!goal||best>=1e8)return null;
+  // Rekonstruksi jalur terpendek dengan peta jarak dari target.
+  const back=bfs([goal],p),path=[[p.x,p.y]],seen=new Set([p.x+','+p.y]);
+  let x=p.x,y=p.y,guard=N*N;
+  while((x!==goal[0]||y!==goal[1])&&guard-->0){
+    const opts=DIRS.map(([dx,dy])=>[x+dx,y+dy]).filter(([nx,ny])=>nx>=0&&nx<N&&ny>=0&&ny<N&&passable(p,nx,ny));
+    opts.sort((a,b)=>(back[a[1]]?.[a[0]]??1e9)-(back[b[1]]?.[b[0]]??1e9));
+    const next=opts.find(([nx,ny])=>(back[ny]?.[nx]??1e9)<(back[y]?.[x]??1e9)&&!seen.has(nx+','+ny));
+    if(!next)break;x=next[0];y=next[1];seen.add(x+','+y);path.push([x,y]);
+  }
+  const traps=path.slice(1).filter(([tx,ty])=>TR.some(t=>t[0]===tx&&t[1]===ty)&&!S.off?.includes(tx+','+ty)&&!S.hk?.some(h=>h.k===tx+','+ty&&S.round<(h.r||0)));
+  const task=taskInfo?.task?.[p.id]||'Idle';
+  const old=ensureBrainComms().routePlans[String(p.id)];
+  const changed=!old||old.goal?.[0]!==goal[0]||old.goal?.[1]!==goal[1]||old.task!==task||old.path?.map(v=>v.join(',')).join('|')!==path.map(v=>v.join(',')).join('|');
+  const C=ensureBrainComms();
+  if(changed){C.routeRevision++;brainDebugLog(old?'TEAM_ROUTE_REPLAN':'TEAM_ROUTE_ANNOUNCED',{player:p.name,playerId:p.id,role:p.role,task,from:[p.x,p.y],goal,path:path.slice(0,40),distance:best,traps,revision:C.routeRevision});}
+  const plan={playerId:p.id,name:p.name,role:p.role,task,from:[p.x,p.y],goal:goal.slice(),path:path.slice(0,40),distance:best,traps:traps.slice(0,12),revision:C.routeRevision,issuedRound:S.round,expiresRound:S.round+2,status:'announced'};
+  C.routePlans[String(p.id)]=plan;
+  return plan;
+}
+function refreshTeamRoutePlans(reason='TURN_BOUNDARY'){
+  if(!S||S.over)return;
+  const C=ensureBrainComms(),info=assignRodentTasks();
+  const active=S.P.filter(q=>q.team==='R'&&q.ai&&!q.done&&!q.pg&&!q.inb);
+  for(const q of active){
+    const plan=buildTeamRoutePlan(q,info);
+    if(plan&&reason!=='TURN_BOUNDARY')brainDebugLog('TEAM_ROUTE_REFRESH',{player:q.name,reason,revision:plan.revision});
+  }
+}
+function analyzePublishedRoutesForSupport(body,taskInfo){
+  if(!S||!body||!body.ai||body.team!=='R')return false;
+  const C=ensureBrainComms();
+  const plans=Object.values(C.routePlans||{}).filter(pl=>pl&&pl.expiresRound>=S.round&&pl.playerId!==body.id&&S.P.some(q=>q.id===pl.playerId&&!q.done));
+  if(!plans.length)return false;
+  const candidates=[];
+  for(const pl of plans){
+    for(const [x,y] of (pl.traps||[])){
+      const active=TR.some(t=>t[0]===x&&t[1]===y)&&!S.off?.includes(x+','+y)&&!S.hk?.some(h=>h.k===x+','+y&&S.round<(h.r||0));
+      if(!active)continue;
+      const d=Math.abs(body.x-x)+Math.abs(body.y-y);
+      candidates.push({pl,x,y,d});
+    }
+  }
+  candidates.sort((a,b)=>a.d-b.d||a.pl.distance-b.pl.distance);
+  const hazard=candidates[0];
+  if(!hazard)return false;
+  if(body.role==='Engineer'){
+    const skill=engTrap(body);
+    if(!skill)return false;
+    if(hasActiveTeamRequest(localBrainContext(body)?.brain.id,'skill_request'))return false;
+    const sender=S.P.find(q=>q.id===hazard.pl.playerId&&q.ai&&!q.done&&!q.pg&&!q.inb);
+    if(!sender)return false;
+    const ctx=localBrainContext(body);
+    const sent=ctx&&sendBrainMessage(sender,ctx.brain.id,'skill_request',{kind:'skill_use',skill:'engineer_trap',x:hazard.x,y:hazard.y,routeRevision:hazard.pl.revision,routeOwnerId:hazard.pl.playerId,reason:'Jebakan berada tepat pada rute yang diumumkan rekan tim.'});
+    if(sent)brainDebugLog('TEAM_ROUTE_SUPPORT_REQUEST',{specialist:body.name,skill:'Engineer',routeOwner:hazard.pl.name,trap:[hazard.x,hazard.y],revision:hazard.pl.revision});
+    return !!sent;
+  }
+  if(body.role==='Hacker'&&!atBase(body)&&hackerTrapApproach(body,hazard.x,hazard.y)){
+    if(hasActiveTeamRequest(localBrainContext(body)?.brain.id,'skill_request'))return false;
+    const sender=S.P.find(q=>q.id===hazard.pl.playerId&&q.ai&&!q.done&&!q.pg&&!q.inb);
+    const ctx=localBrainContext(body);
+    const sent=sender&&ctx&&sendBrainMessage(sender,ctx.brain.id,'skill_request',{kind:'skill_use',skill:'hacker_support',supportType:'trap',x:hazard.x,y:hazard.y,routeRevision:hazard.pl.revision,routeOwnerId:hazard.pl.playerId,reason:'Jebakan berada pada rute yang diumumkan rekan tim; retas sebelum ia melintas.'});
+    if(sent)brainDebugLog('TEAM_ROUTE_SUPPORT_REQUEST',{specialist:body.name,skill:'Hacker',routeOwner:hazard.pl.name,trap:[hazard.x,hazard.y],revision:hazard.pl.revision});
+    return !!sent;
+  }
+  return false;
+}
+
 function endTurn(){
   if(!S)return;
+  // Umumkan rute berikutnya sebelum aktor berganti agar Engineer/Hacker/Teleporter
+  // dapat menilai lintasan ini pada giliran mereka sendiri.
+  refreshTeamRoutePlans('TURN_BOUNDARY');
   const c0=S.P[S.cur];
   if(c0&&S.posTurn){
     const host=c0.ctl||S.P.find(x=>x.sb===c0);
@@ -2328,6 +2419,19 @@ function targets(p){
   const carrier=raw.carrier;
   const closed=S.doors.filter(d=>!d.o);
   const push=(a)=>{if(a&&a.length)T.push(a.filter(valid))};
+  // Permintaan dukungan yang sudah diterima mengalahkan perjalanan menuju camp.
+  // Tanpa override ini, Hacker dedicated terus menuju HackerCamp dan mengabaikan
+  // jebakan yang secara eksplisit diminta rekan untuk dinonaktifkan.
+  if(p.role==='Hacker'){
+    const order=ensureBrainComms()?.skillOrders?.[p.id];
+    if(order?.skill==='hacker_support'&&order.expiresRound>=S.round&&Number.isInteger(order.x)&&Number.isInteger(order.y)&&order.supportType==='trap'){
+      const stillActive=TR.some(t=>t[0]===order.x&&t[1]===order.y)&&!S.off?.includes(order.x+','+order.y)&&!S.hk?.some(h=>h.k===order.x+','+order.y&&S.round<(h.r||0));
+      if(stillActive){
+        const approach=hackerTrapApproach(p,order.x,order.y);
+        if(approach&&!hackerTrapHasLine(p,order.x,order.y)){T.push([[approach.x,approach.y]]);return T;}
+      }
+    }
+  }
   if(p.role==='Hacker'&&!p.cake&&!p.key){
     const others=S.P.filter(r=>r.team==='R'&&r!==p&&!r.done);
     const allOthersHome=others.length>0&&others.every(r=>r.inb);
@@ -4096,7 +4200,9 @@ function ensureBrainComms(){
       skillOrders:{},
       portalOrders:{},
       portalBroadcastKey:null,
-      portalPlan:null
+      portalPlan:null,
+      routePlans:{},
+      routeRevision:0
     };
   }
 
@@ -4105,8 +4211,18 @@ function ensureBrainComms(){
   }
   if(!S.brainComms.skillOrders)S.brainComms.skillOrders={};
   if(!S.brainComms.portalOrders)S.brainComms.portalOrders={};
+  for(const [id,order] of Object.entries(S.brainComms.skillOrders)){
+    if(!order||order.expiresRound<S.round){delete S.brainComms.skillOrders[id];continue;}
+    if(order.skill==='hacker_support'&&order.supportType==='trap'){
+      const key=order.x+','+order.y;
+      const active=TR.some(t=>t[0]===order.x&&t[1]===order.y)&&!S.off?.includes(key)&&!S.hk?.some(h=>h.k===key&&S.round<(h.r||0));
+      if(!active){delete S.brainComms.skillOrders[id];brainDebugLog('TEAM_ROUTE_SUPPORT_CLEARED',{playerId:Number(id),target:[order.x,order.y],reason:'TRAP_NO_LONGER_ACTIVE'});}
+    }
+  }
   if(S.brainComms.portalBroadcastKey===undefined)S.brainComms.portalBroadcastKey=null;
   if(S.brainComms.portalPlan===undefined)S.brainComms.portalPlan=null;
+  if(!S.brainComms.routePlans)S.brainComms.routePlans={};
+  if(!Number.isFinite(S.brainComms.routeRevision))S.brainComms.routeRevision=0;
 
   return S.brainComms;
 }
@@ -4165,6 +4281,7 @@ function pruneBrainMessages(){
     C.negotiations=C.negotiations.slice(-60);
   }
   for(const [id,order] of Object.entries(C.skillOrders||{}))if(!order||order.expiresRound<S.round)delete C.skillOrders[id];
+  for(const [id,plan] of Object.entries(C.routePlans||{})){if(!plan||plan.expiresRound<S.round||!S.P.some(q=>q.id===Number(id)&&q.team==='R'&&!q.done)){delete C.routePlans[id];brainDebugLog('TEAM_ROUTE_PLAN_EXPIRED',{playerId:Number(id),reason:'EXPIRED_OR_UNAVAILABLE'});}}
   for(const [id,order] of Object.entries(C.portalOrders||{}))if(!order||order.expiresRound<S.round||!S.portal||order.portalKey!==C.portalPlan?.key)delete C.portalOrders[id];
   if(S.portal&&C.portalPlan&&C.portalPlan.expiresRound<S.round&&C.portalPlan.status!=='no_candidate'){
     brainDebugLog('PORTAL_PRIMARY_COMMITMENT_EXPIRED',{primaryId:C.portalPlan.primaryId,status:C.portalPlan.status});
@@ -4863,10 +4980,11 @@ function issueSupportSkillRequests(body,taskInfo){
     if(clerics[0])send(clerics[0],'cleric_rescue','Ada Rodent Pingsan yang dapat dijangkau.',downed[0].id);
   }
 
-  if(hasMaidOrKittenFeline()) {
+  {
     const engineers=teammates.filter(q=>q.role==='Engineer'&&!!engTrap(q));
     if(engineers[0])send(engineers[0],'engineer_trap','Jalur tim memiliki jebakan yang perlu dinonaktifkan.');
   }
+  analyzePublishedRoutesForSupport(body,taskInfo);
 
     const hackers=teammates.filter(q=>q.role==='Hacker'&&(hkAI(q)||(!atBase(q)&&(threatDist()[q.y]?.[q.x]??0)>=8)));
     if(hackers.length){
@@ -4889,7 +5007,9 @@ function issueSupportSkillRequests(body,taskInfo){
       }
     }
 
-  const needsPortal=downed.length||body.cake||S.delivered>=S.need||taskInfo?.task?.[body.id]==='Roamer';
+  const ownRoute=ensureBrainComms()?.routePlans?.[String(body.id)];
+  const longTeamRoute=Object.values(ensureBrainComms()?.routePlans||{}).some(pl=>pl&&pl.expiresRound>=S.round&&pl.distance>=6&&pl.playerId!==body.id);
+  const needsPortal=downed.length||body.cake||S.delivered>=S.need||taskInfo?.task?.[body.id]==='Roamer'||(ownRoute&&ownRoute.distance>=8)||longTeamRoute;
   if(needsPortal&&!S.portal){
     const teleporter=teammates.find(q=>q.role==='Teleporter'&&q.cd===0&&!!aiPortal(q));
     if(teleporter)send(teleporter,'teleporter_portal','Tim membutuhkan jalur cepat untuk penyelamatan atau ekstraksi.');
@@ -5005,6 +5125,8 @@ function evaluateLocalBrain(ctx){
   }
 
   const taskInfo=assignRodentTasks();
+  refreshTeamRoutePlans('BRAIN_EVALUATION');
+  analyzePublishedRoutesForSupport(body,taskInfo);
   broadcastPortalRequests();
   const inbox=getBrainInbox(brain.id);
   const unread=inbox.filter(m=>m.status==='unread');
@@ -5582,7 +5704,7 @@ function step(p,x,y){
   const isHackActive=isTrap&&Array.isArray(S.hk)&&S.hk.some(h=>h.k==curKey&&S.round<(h.r||0));
   const isOffNow=isTrap&&Array.isArray(S.off)&&S.off.includes(curKey);
 
-  p.x=x;p.y=y;if(p.role==='Hacker'&&S.hackerEscapePlan?.[String(p.id)]&&x===S.hackerEscapePlan[String(p.id)].x&&y===S.hackerEscapePlan[String(p.id)].y)S.hackerEmergencyMoveThisTurn=false;S.last=prev;S.steps--;
+  p.x=x;p.y=y;if(p.ai&&p.team==='R'){const C=ensureBrainComms(),old=C.routePlans?.[String(p.id)];if(old&&old.path?.[1]&&(old.path[1][0]!==x||old.path[1][1]!==y)){brainDebugLog('TEAM_ROUTE_CHANGED',{player:p.name,from:prev,to:[x,y],plannedNext:old.path[1],reason:'ACTUAL_MOVE_DIVERGED_FROM_ANNOUNCED_ROUTE'});old.status='replanning';}}if(p.role==='Hacker'&&S.hackerEscapePlan?.[String(p.id)]&&x===S.hackerEscapePlan[String(p.id)].x&&y===S.hackerEscapePlan[String(p.id)].y)S.hackerEmergencyMoveThisTurn=false;S.last=prev;S.steps--;
   if(p.ai&&p.team==='R'&&p.role==='Hacker'&&hackerDedicatedByRoster(p)&&ch(x,y)==='T'&&ch(prev.x,prev.y)!=='T'){
     const id=String(p.id),FD=threatDist(),baseD=bfs([[RB[0],RB[1]]],p),threat=FD[y]?.[x]??0,baseDist=baseD[y]?.[x]??1e9;
     if(baseDist<=5&&baseDist>=1&&threat>8&&!hackerMaidKittenAtCampMouth(p)){
@@ -6177,12 +6299,16 @@ const curActs=acts(curAct);
         // Tunnel defense jumps to #1 only while Maid/Kitten is an actual threat.
         // Otherwise traps remain #1; fallback tunnels never outrank useful traps.
         const emergency=tunnelThreatActive?(tunnelDefense[0]||fallbackTunnel[0]||null):null;
-        let selected=emergency||traps[0]||null;
-        let reason=emergency?(tunnelDefense.length?'THREAT_ACTIVE_SECURE_CAMP_TUNNEL':'THREAT_ACTIVE_PREPARE_FALLBACK_TUNNEL'):traps.length?'PRIORITIZE_ARENA_TRAPS':'NO_HIGH_PRIORITY_HACK_TARGET';
+        const supportOrder=ensureBrainComms()?.skillOrders?.[curAct.id];
+        const requestedTrap=supportOrder?.skill==='hacker_support'&&supportOrder.supportType==='trap'&&supportOrder.expiresRound>=S.round
+          ?traps.find(a=>(a.label||'').includes('Retas Jebakan ('+supportOrder.x+','+supportOrder.y+')')):null;
+        let selected=emergency||requestedTrap||traps[0]||null;
+        let reason=emergency?(tunnelDefense.length?'THREAT_ACTIVE_SECURE_CAMP_TUNNEL':'THREAT_ACTIVE_PREPARE_FALLBACK_TUNNEL'):requestedTrap?'HONOR_ACCEPTED_TEAM_TRAP_REQUEST':traps.length?'PRIORITIZE_ARENA_TRAPS':'NO_HIGH_PRIORITY_HACK_TARGET';
         if(!selected&&door2.length&&S.round%3===0){selected=door2[0];reason='OCCASIONAL_SECOND_DOOR_BEFORE_KEY_HELD';}
         if(selected){
           brainDebugLog('HACKER_TURN_CHOICE',{player:curAct.name,choice:'hack',reason,position:[curAct.x,curAct.y],target:selected.label,round:S.round});
           rvfDiag('HACKER_TURN_CHOICE',{player:curAct.name,choice:'hack',reason,target:selected.label,round:S.round});
+          if(requestedTrap===selected){delete ensureBrainComms().skillOrders[curAct.id];brainDebugLog('TEAM_ROUTE_SUPPORT_EXECUTING',{player:curAct.name,target:[supportOrder.x,supportOrder.y],requestId:supportOrder.requestId});}
           runAb(selected);
           if(S.over||!S)return;
           // Satu hack menghabiskan opsi giliran Hacker, termasuk saat xu aktif.
