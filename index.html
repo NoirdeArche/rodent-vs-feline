@@ -229,9 +229,56 @@ function adaptiveInferAbilityPurpose(p,target,label,before){
   else if(t){const base=(typeof FB!=='undefined'?FB:null);if(base&&Math.abs(t.x-base[0])+Math.abs(t.y-base[1])<=4){guess='melindungi-area-markas-feline';evidence.push('target berada dekat Markas Feline')}else evidence.push('target aktif dipilih')}
   return {guess,confidence:evidence.length>1?.85:.55,evidence};
 }
+
 function adaptiveRecordHumanAbility(p,label,before,after,target,logBefore,prediction){
   if(!ADAPTIVE_ENABLED||!p||p.ai||!['R','F'].includes(p.team))return;
-  ADAPTIVE.abilityRecent=ADAPTIVE.abilityRecent||[];ADAPTIVE.abilityPredictionHistory=ADAPTIVE.abilityPredictionHistory||[];
+
+  // Pastikan struktur data Adaptive Learning tersedia,
+  // termasuk untuk data penyimpanan versi lama.
+  ADAPTIVE.abilityRecent=Array.isArray(ADAPTIVE.abilityRecent)
+    ? ADAPTIVE.abilityRecent : [];
+
+  ADAPTIVE.opponentModel=ADAPTIVE.opponentModel||{};
+  ADAPTIVE.opponentModel.abilityPredictionHistory=
+    Array.isArray(ADAPTIVE.opponentModel.abilityPredictionHistory)
+      ? ADAPTIVE.opponentModel.abilityPredictionHistory : [];
+
+  ADAPTIVE.abilityPredictionHistory=Array.isArray(ADAPTIVE.abilityPredictionHistory)
+    ? ADAPTIVE.abilityPredictionHistory : [];
+
+  const outcome=adaptiveAbilityOutcome(before,after,target,logBefore);
+  const hit=prediction?(prediction.expectedTarget===(target?.name||'tanpa-target')):null;
+  const purpose=adaptiveInferAbilityPurpose(p,target,label,before);
+  const record={team:p.team,user:p.name,role:p.role||'',label:String(label||'Aksi tanpa label'),abilityKey:adaptiveAbilityKey(p.role,label),turn:before.turn,phase:before.phase,target:target?{id:target.id,name:target.name,team:target.team,role:target.role,at:target.at}:null,purpose:purpose.guess,purposeEvidence:purpose.evidence,purposeConfidence:purpose.confidence,from:[before.players.find(x=>x.id===p.id)?.x,before.players.find(x=>x.id===p.id)?.y],round:before.round,outcome,prediction:prediction?{expectedTarget:prediction.expectedTarget,confidence:prediction.confidence,samples:prediction.samples,madeBeforeAction:true,hit}:null};
+
+  ADAPTIVE.abilityRecent.push(record);
+  ADAPTIVE.abilityRecent=ADAPTIVE.abilityRecent.slice(-200);
+
+  if(prediction){
+    ADAPTIVE.opponentModel.abilityPredictions=(ADAPTIVE.opponentModel.abilityPredictions||0)+1;
+    ADAPTIVE.opponentModel.abilityPredictionHistory.push({
+      round:record.round,
+      role:record.role,
+      label:record.label,
+      expectedTarget:prediction.expectedTarget,
+      actualTarget:target?.name||'tanpa-target',
+      confidence:prediction.confidence,
+      samples:prediction.samples,
+      hit,
+      outcome:outcome.status,
+      purpose:purpose.guess
+    });
+    ADAPTIVE.opponentModel.abilityPredictionHistory=
+      ADAPTIVE.opponentModel.abilityPredictionHistory.slice(-200);
+
+    if(!hit)ADAPTIVE.opponentModel.abilitySurprises=
+      (ADAPTIVE.opponentModel.abilitySurprises||0)+1;
+  }
+
+  saveAdaptive();
+  refreshAdaptiveStatus();
+}
+
   const outcome=adaptiveAbilityOutcome(before,after,target,logBefore);
   const hit=prediction?(prediction.expectedTarget===(target?.name||'tanpa-target')):null;
   const purpose=adaptiveInferAbilityPurpose(p,target,label,before);
