@@ -279,14 +279,6 @@ function adaptiveRecordHumanAbility(p,label,before,after,target,logBefore,predic
   refreshAdaptiveStatus();
 }
 
-  const outcome=adaptiveAbilityOutcome(before,after,target,logBefore);
-  const hit=prediction?(prediction.expectedTarget===(target?.name||'tanpa-target')):null;
-  const purpose=adaptiveInferAbilityPurpose(p,target,label,before);
-  const record={team:p.team,user:p.name,role:p.role||'',label:String(label||'Aksi tanpa label'),abilityKey:adaptiveAbilityKey(p.role,label),turn:before.turn,phase:before.phase,target:target?{id:target.id,name:target.name,team:target.team,role:target.role,at:target.at}:null,purpose:purpose.guess,purposeEvidence:purpose.evidence,purposeConfidence:purpose.confidence,from:[before.players.find(x=>x.id===p.id)?.x,before.players.find(x=>x.id===p.id)?.y],round:before.round,outcome,prediction:prediction?{expectedTarget:prediction.expectedTarget,confidence:prediction.confidence,samples:prediction.samples,madeBeforeAction:true,hit}:null};
-  ADAPTIVE.abilityRecent.push(record);ADAPTIVE.abilityRecent=ADAPTIVE.abilityRecent.slice(-200);
-  if(prediction){ADAPTIVE.opponentModel.abilityPredictions=(ADAPTIVE.opponentModel.abilityPredictions||0)+1;ADAPTIVE.opponentModel.abilityPredictionHistory.push({round:record.round,role:record.role,label:record.label,expectedTarget:prediction.expectedTarget,actualTarget:target?.name||'tanpa-target',confidence:prediction.confidence,samples:prediction.samples,hit,outcome:outcome.status,purpose:purpose.guess});ADAPTIVE.abilityPredictionHistory=ADAPTIVE.abilityPredictionHistory.slice(-200);if(!hit)ADAPTIVE.opponentModel.abilitySurprises=(ADAPTIVE.opponentModel.abilitySurprises||0)+1;}
-  saveAdaptive();refreshAdaptiveStatus();
-}
 function adaptiveRecordHumanMove(p,from,to){
   if(!ADAPTIVE_ENABLED||!p||p.ai||!from||!to||!['R','F'].includes(p.team))return;
   adaptivePredictHumanMove(p,from,to);
