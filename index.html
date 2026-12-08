@@ -114,19 +114,25 @@ const atBase=p=>p.team=='R'&&p.x==RB[0]&&p.y==RB[1];
 const isRodentBaseCell=(x,y)=>ch(x,y)=='R';
 const isRodentTunnelCell=(x,y)=>ch(x,y)=='T';
 const felineSafeCell=(x,y,allowTunnel=false)=>isRodentBaseCell(x,y)||(!allowTunnel&&isRodentTunnelCell(x,y));
-function felineReach(p,n,allowTunnel=false){
+function felineReachMap(p,n,allowTunnel=false){
+ // Peta jangkauan Feline: tidak pernah melewati Markas Rodent;
+ // Terowongan juga terlarang kecuali pemanggil secara eksplisit mengizinkannya.
+ // Pintu terkunci menjadi dinding, pintu terbuka dapat dilewati.
  const D=Array.from({length:N},()=>Array(N).fill(1e9)),q=[[p.x,p.y]];
  D[p.y][p.x]=0;
  for(let i=0;i<q.length;i++){
   const [x,y]=q[i]; if(D[y][x]>=n)continue;
   for(const [a,b] of DIRS){
    const X=x+a,Y=y+b,c=ch(X,Y),d=doorAt(X,Y);
-   if(c=='#'||felineSafeCell(X,Y,allowTunnel)||D[Y][X]<1e9||d&&!d.o)continue;
+   if(c=='#'||felineSafeCell(X,Y,allowTunnel)||D[Y][X]<1e9||(d&&!d.o))continue;
    D[Y][X]=D[y][x]+1;q.push([X,Y]);
   }
  }
- const actor=abilityActor(p);
- return S.P.filter(t=>t!==actor&&!t.inb&&!felineSafeCell(t.x,t.y,allowTunnel)&&D[t.y][t.x]<=n);
+ return D;
+}
+function felineReach(p,n,allowTunnel=false){
+ const D=felineReachMap(p,n,allowTunnel),actor=abilityActor(p);
+ return S.P.filter(t=>t!==actor&&!t.inb&&!felineSafeCell(t.x,t.y,allowTunnel)&&D[t.y][t.x]>0&&D[t.y][t.x]<=n);
 }
 const MAPS=[{G,TR,CK,KY,DR},{G:["#########################","#.......................#","#.####.#####.#####.####.#","#.####.#####.TTTTT.####.#","#.####.#####.#####.####.#","#.####.#####.#####.####.#","#.......................#","#.#T##.#####.#####.####.#","#.#T##.#####.#####.####.#","#.#T##.#####.#####.####.#","#.#T##.#####.#####.####.#","#.#T##.#####.#####.####.#","............F............","#.####.#####.#####.##T#.#","#.####.#####.#####.##T#.#","#.####.#####.#####.##T#.#","#.####.#####.#####.##T#.#","#.####.#####.#####.##T#.#","#.......................#","#.####.#####.#####.####.#","#.####.#####.#####.####.#","#.####.TTTTT.#####.####.#","#.####.#####.#####.###R.#","#.......................#","#########################"],TR:[[6,3],[18,3],[12,5],[12,19],[3,18],[21,6],[9,12],[15,12],[6,21]],CK:[[0,12],[24,12]],KY:[[3,9],[12,20]],DR:[[1,12],[23,12]]}];
 function setMap(i){const m=MAPS[i];G=m.G;TR=m.TR;CK=m.CK;KY=m.KY;DR=m.DR;RB=find('R');FB=find('F')}
@@ -208,7 +214,7 @@ function adaptiveAbilityKey(role,label){
 function adaptivePredictHumanAbility(p,label){
   // Dipanggil sebelum callback kemampuan dijalankan: ini prediksi prospektif,
   // bukan menebak ulang setelah target diketahui.
-  const key=adaptiveAbilityKey(p.role,label),hist=ADAPTIVE.abilityRecent||[],same=hist.filter(a=>a.team===p.team&&a.role===(p.role||'')&&(a.abilityKey===key||(!a.abilityKey&&adaptiveAbilityKey(a.role,a.label)===key))).slice(-20);
+  const key=adaptiveAbilityKey(p.role,label),hist=ADAPTIVE.abilityRecent||[],same=hist.filter(a=>a.team===p.team&&a.role===(p.role||'')&&(a.abilityKey===key||(!a.abilityKey&&adaptiveAbilityKey(a.role,a.label)===key))&&(p.role!=='Hypnotist'||!!a.target?.name)).slice(-20);
   if(same.length<2)return null;
   const targets={};same.forEach(a=>{const k=a.target?.name||'tanpa-target';targets[k]=(targets[k]||0)+1});
   const ranked=Object.entries(targets).sort((a,b)=>b[1]-a[1]);
@@ -1295,7 +1301,7 @@ function acts(p){if(p.pg||p.stun>0||(p.inb&&p.role!='Engineer')||p.seal)return[]
  if(R=='Sheriff'&&!S.used&&S.P.some(q=>q.team=='R'&&q.pg))L(4+(p.buff==1)).filter(t=>t.team=='F').forEach(t=>P('k','🔫 Tembak '+t.name,()=>{if(p.xu>0)p.xu--;else S.used=true;const d=ab(p,x=>x<=3);if(d<=3){inflict(t,p,2);log('🔫 '+t.name+' kena Super Stun ('+d+')')}else log('🔫 Meleset ('+d+')')}));
  if(R=='Engineer'&&!S.used){if(p.ai){const t=engTrap(p);if(t)P('a','🔧 Matikan jebakan',()=>{if(p.xu>0)p.xu--;else S.used=true;S.off.push(t[0]+','+t[1]);while(S.off.length>1+(p.buff==2))S.off.shift();log('🔧 '+p.name+' menonaktifkan jebakan di kolom '+t[0]+', baris '+t[1])})}else P('a','🔧 Pilih jebakan (klik di peta)',()=>{S.pick='trap'})}
  if(R=='Sniper'&&!S.used)L(24).filter(E).forEach(t=>P('a','🎯 Tembak '+t.name,()=>{let d=rnd(6);if(d<5&&p.hh){p.hh=false;const d2=rnd(6);log('🎯 Happy Hunting: reroll '+d+' → '+d2);d=d2}if(d>=5&&!evade(t,p)){p.hh=true;t.pg=true;log('🎯 '+t.name+' Pingsan! ('+d+')');if(S.sn){S.used=true;S.first=false;endTurn()}else S.sn=1}else{log('🎯 Meleset ('+d+'), jalan 2 langkah');S.used=true;S.first=false;S.steps=2;S.roll=2;S.phase='move';S.last=null;S.bonusUsed=true}}));
- if(R=='Hypnotist'&&p.cd==0){const T=L(10).filter(t=>!t.done&&!t.pg&&!t.inb);if(T.length)P('a','🌀 Hipnotis ('+T.length+' target)',()=>{p.cd=3;const bad=T.filter(t=>rr(t)<=3&&!evade(t,p,1));if(!bad.length)return log('Hipnotis: tidak ada target gagal.');log('Hipnotis: '+bad.length+' target gagal');if(bad.length==1||p.ai)pickCtl(p,bad[0]);else{S.cpick={by:p,list:bad};S.phase='cpick'}})}
+ if(R=='Hypnotist'&&p.cd==0){const T=felineReach(p,10+(p.buff==1?1:0),false).filter(t=>t.team==='R'&&!t.done&&!t.pg&&!t.inb);if(T.length)P('a','🌀 Hipnotis ('+T.length+' target)',()=>{p.cd=3;const bad=T.filter(t=>rr(t)<=3&&!evade(t,p,1));if(!bad.length)return log('Hipnotis: tidak ada target gagal.');log('Hipnotis: '+bad.length+' target gagal');if(bad.length==1||p.ai)pickCtl(p,bad[0]);else{S.cpick={by:p,list:bad};S.phase='cpick'}})}
  if(R=='Hookmaster'&&p.cd==0){const g={};L(6).filter(t=>!t.done&&!t.pg&&!t.inb).forEach(t=>(g[Math.sign(t.x-p.x)+','+Math.sign(t.y-p.y)]??=[]).push(t));Object.values(g).forEach(T=>P('e','🪝 Kait '+T.map(t=>t.name),()=>{p.cd=2;const r=T.map(t=>[rr(t),t]).filter(a=>a[0]<=4&&!(a[1].team==='R'&&evade(a[1],p,1))).sort((a,b)=>a[0]-b[0]);log('🪝 Hook: '+r.length+' gagal');if(r[0])pull(r[0][1],p,rnd(6))}))}
  if(R=='Whisperer'&&p.cd==0){const T=reach(p,8+(p.buff==1?1:0),true).filter(t=>t.team=='F'&&!t.done&&!t.pg&&!t.inb);if(T.length)P('k','🗣 Whisper ('+T.length+' Feline)',()=>{p.cd=3;const bad=T.filter(t=>rnd(6)<=4),d=rnd(6);log('🗣 Whisper: '+bad.length+' gagal, digerakkan '+d);if(!bad.length)return;if(p.ai)whispererStrategicShift(bad,p,d);else{S.grp={list:bad,n:d,sp:S.phase};S.phase='grp'}})}
  if(R=='Knight'&&!S.kn&&L(2).every(t=>!E(t))){reach(p,1+(p.buff==1),false).filter(t=>t.team=='F').forEach(t=>P('k','⚔ Sword '+t.name,()=>{S.kn=1;const d=ab(p,x=>x<=3);if(d<=3){inflict(t,p,2);log('⚔ '+t.name+' Super Stun ('+d+')')}else log('⚔ Sword meleset ('+d+')')}));L(5+(p.buff==5?1:0)).filter(t=>t.team=='F').forEach(t=>P('k','🏹 Bow '+t.name,()=>{S.kn=1;const d=ab(p,x=>x>=5);if(d>=5){inflict(t,p,1);log('🏹 '+t.name+' Stun ('+d+')')}else log('🏹 Bow meleset ('+d+')')}))}
@@ -1411,8 +1417,21 @@ if(R=='Soulmancer'&&p.cd==0&&!p.sb&&!p.soulBorrowBusy&&!atBase(p)){
   const abilityTarget=humanAbility?adaptiveAbilityTargetFromLabel(abilityLabel):null;
   const abilityBefore=humanAbility?adaptiveAbilitySnapshot():null;
   const abilityLogBefore=(S?.log||[]).slice();
+  const pendingHypnotist=!!(humanAbility&&q.role==='Hypnotist');
+  // Pasang record SEBELUM callback: pickCtl() berjalan di dalam callback,
+  // sehingga target tunggal harus sudah punya tempat untuk dicatat.
+  if(pendingHypnotist)ADAPTIVE_PENDING_ABILITY={actor:q,label:abilityLabel,before:abilityBefore,logBefore:abilityLogBefore,prediction:abilityPrediction,target:null};
   a.run();
-  if(humanAbility&&S){if(q.role==='Hypnotist'&&S.cpick){ADAPTIVE_PENDING_ABILITY={actor:q,label:abilityLabel,before:abilityBefore,logBefore:abilityLogBefore,prediction:abilityPrediction,target:null};}else adaptiveRecordHumanAbility(q,abilityLabel,abilityBefore,adaptiveAbilitySnapshot(),abilityTarget,abilityLogBefore,abilityPrediction);}
+  if(humanAbility&&S){
+    if(pendingHypnotist){
+      const pending=ADAPTIVE_PENDING_ABILITY;
+      const stillSelecting=!!(S.cpick&&pending?.actor===q)||!!(S.ctl&&S.ctl.by===q)||S.phase==='ctl';
+      if(!stillSelecting&&pending?.actor===q){
+        adaptiveRecordHumanAbility(q,abilityLabel,abilityBefore,adaptiveAbilitySnapshot(),pending.target||abilityTarget,abilityLogBefore,abilityPrediction);
+        ADAPTIVE_PENDING_ABILITY=null;
+      }
+    }else adaptiveRecordHumanAbility(q,abilityLabel,abilityBefore,adaptiveAbilitySnapshot(),abilityTarget,abilityLogBefore,abilityPrediction);
+  }
   const diagAfter=rvfDiagSnapshot();rvfDiff(diagBefore,diagAfter,'ability:'+((a.label)||'unknown'));
   if(q)rvfDiag('ABILITY_RESULT',{user:q.name,label:a.label||'Aksi tanpa label',cooldownBefore:c,cooldownAfter:q.cd??null,phaseBefore:prevPhase,phaseAfter:S&&S.phase});
   if(!S||S.over)return;
@@ -3557,7 +3576,7 @@ function hkAI(p){
 const OV={Cleric:[4,'s'],Sheriff:[4,'s'],Cowboy:[4,'s'],Hookmaster:[6,'s'],Sniper:[24,'s'],Knight:[5,'s'],Rangers:[6,'s'],Hypnotist:[10,'r'],Whisperer:[8,'r'],Arbiter:[6,'r']};
 function ovl(p){if(!S||p.ai||S.over||!['roll','move','end'].includes(S.phase))return;const o=OV[p.role];if(!o||p.pg||p.stun>0||p.seal||p.inb)return;const n=o[0]+(p.buff==1&&p.team=='R'?1:0);ctx.fillStyle=o[1]=='s'?'rgba(255,140,0,.2)':'rgba(0,120,255,.17)';
  if(o[1]=='s'){for(const[a,b]of DIRS)for(let i=1;i<=n;i++){const x=p.x+a*i,y=p.y+b*i,d=doorAt(x,y);if(ch(x,y)=='#'||d&&!d.o||p.team=='F'&&ch(x,y)=='T')break;ctx.fillRect(x*CS,y*CS,CS,CS)}}
- else{const D=dmap(p,n,p.team=='R'||p.role==='Hypnotist');for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(D[y][x]<=n&&D[y][x]>0)ctx.fillRect(x*CS,y*CS,CS,CS)}}
+ else{const D=(p.role==='Hypnotist'||p.role==='Arbiter')?felineReachMap(p,n,false):dmap(p,n,p.team=='R');for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(D[y][x]<=n&&D[y][x]>0)ctx.fillRect(x*CS,y*CS,CS,CS)}}
 function warpCell(p){const D=dmap(p,10,false);let b=null,bd=0;for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(D[y][x]>bd&&D[y][x]<=10&&emptyCell(x,y)){bd=D[y][x];b=[x,y]}return b}
 function alarmOK(x,y,Ds){Ds=Ds||S.P.filter(r=>r.team=='R'&&!r.pg&&!r.inb&&!r.done).map(r=>dmap(r,3,true));return ch(x,y)!='#'&&ch(x,y)!='R'&&ch(x,y)!='F'&&!S.P.some(q=>q.x==x&&q.y==y&&!q.done)&&Ds.every(D=>D[y][x]>3)}
 function recallGood(p){const R=S.P.filter(r=>r.team=='R'&&!r.pg&&!r.inb&&!r.done&&ch(r.x,r.y)!='T').map(r=>[r.x,r.y]);if(!R.length)return false;const D=bfs(R,p);return Math.min(...DIRS.map(([a,b])=>D[FB[1]+b][FB[0]+a]))<D[p.y][p.x]-8}
