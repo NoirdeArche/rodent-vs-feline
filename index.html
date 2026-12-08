@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="id"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Rodent vs Feline – v68 Trap Route & Tunnel Coordination</title>
+<title>Rodent vs Feline – v70 Conditional Tunnel Stall Fix</title>
 <style>
 :root{box-sizing:border-box;--bg:#faf7f0;--fg:#2a2118;--card:#fff;--bd:#d9cfbf;--ac:#c0392b;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1c1814;--fg:#eee6d8;--card:#2a241d;--bd:#4a4034;color-scheme:dark}}
@@ -37,7 +37,7 @@ button.p{background:var(--ac);color:#fff;border-color:var(--ac)}button:disabled{
 .role-timing,.role-blessing{margin:6px 0 0;font-size:12px}
 .role-blessing{padding:5px 7px;border-left:3px solid #d4a017;background:rgba(212,160,23,.09)}
 </style></head><body>
-<h1>🐭 Rodent vs Feline <small style="font-weight:400">– v65 Role Audit & Turn Skill Window</small></h1>
+<h1>🐭 Rodent vs Feline <small style="font-weight:400">– v70 Conditional Tunnel Stall Fix</small></h1>
 <div id="wrap">
 <canvas id="cv" width="700" height="700"></canvas>
 <div id="side">
@@ -5914,10 +5914,31 @@ function step(p,x,y){
   if(enteredTunnel){
     S.stallEntry=true;
     if(p.ai){
-      // AI langsung mengerem saat pertama masuk terowongan: satu kesempatan
-      // stalling dipakai untuk mengakhiri gerakan di dalam terowongan.
-      p.stall--;S.steps=0;S.cut=true;S.bonus=false;
-      log('🕳 '+p.name+' langsung stalling saat memasuki terowongan (sisa '+p.stall+').');
+      // AI tidak otomatis stalling saat masuk. Evaluasi ulang ancaman aktual
+      // pada tile terowongan; hanya rem jika ada risiko nyata dan masih ada
+      // langkah yang dapat dipakai untuk keluar/menjauh.
+      let decision=2;
+      if(S.steps>0&&p.stall>0){
+        decision=stallAI(p,S.steps);
+        const teamAdvice=tunnelCoordinationOverride(p,S.steps);
+        if(teamAdvice!==null){
+          rvfDiag('TUNNEL_ENTRY_TEAM_OVERRIDE',{player:p.name,localDecision:decision,teamDecision:teamAdvice,remainingSteps:S.steps});
+          decision=teamAdvice;
+        }
+      }
+      rvfDiag('TUNNEL_ENTRY_STALL_DECISION',{
+        player:p.name,decision:decision<2?'STALL':'MOVE',
+        reason:S.steps<=0?'NO_STEPS_REMAINING':decision<2?'IMMEDIATE_TUNNEL_THREAT':'NO_IMMEDIATE_THREAT',
+        remainingSteps:S.steps,stallBefore:p.stall,
+        felineDistance:tunnelFelineDistanceToRodent(p),position:[p.x,p.y]
+      });
+      if(decision<2){
+        p.stall--;
+        S.steps=0;S.cut=true;S.bonus=false;
+        log('🕳 '+p.name+' stalling di terowongan karena ancaman dekat (sisa '+p.stall+').');
+      }else{
+        log('🕳 '+p.name+' melanjutkan gerakan di terowongan (tanpa stalling).');
+      }
     }else{
       S.phase='stall';
       log('🕳 '+p.name+' memasuki terowongan: kesempatan stalling tersedia sekarang.');
