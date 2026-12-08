@@ -133,7 +133,7 @@ function setMap(i){const m=MAPS[i];G=m.G;TR=m.TR;CK=m.CK;KY=m.KY;DR=m.DR;RB=find
 let S=null,timer=null;
 const ADAPTIVE_KEY='rvf_adaptive_v3';
 let ADAPTIVE_ENABLED=true;
-let ADAPTIVE={v:2,matches:0,cuts:0,captures:0,tunnelCaptures:0,maidKittenTunnelCaptures:0,tiles:{},humanMoves:0,humanTiles:{R:{},F:{}},humanRecent:[],recent:[],opponentModel:{predictions:0,surprises:0,hypotheses:{strategy:1,bait:1,diversion:1,adaptation:1,blunder:1,random:1},lastPrediction:null}};
+let ADAPTIVE={v:2,matches:0,cuts:0,captures:0,tunnelCaptures:0,maidKittenTunnelCaptures:0,tiles:{},humanMoves:0,humanTiles:{R:{},F:{}},humanRecent:[],abilityRecent:[],abilityPredictionHistory:[],recent:[],opponentModel:{predictions:0,surprises:0,hypotheses:{strategy:1,bait:1,diversion:1,adaptation:1,blunder:1,random:1},lastPrediction:null}};
 let ADAPTIVE_MATCH={cuts:0,captures:0,tunnelCaptures:0,maidKittenTunnelCaptures:0,rollouts:0,rolloutMs:0,budgetStops:0};
 let ADAPTIVE_CUT_KEYS=new Set();
 function loadAdaptive(){
@@ -143,16 +143,16 @@ function loadAdaptive(){
     if(!raw&&!legacy)return;
     const v=JSON.parse(raw||legacy);
     if(!v||typeof v!=='object'||![1,2,3].includes(v.v))return;
-    ADAPTIVE={v:2,matches:Math.max(0,Math.min(100000,+v.matches||0)),cuts:Math.max(0,Math.min(100000,+v.cuts||0)),captures:Math.max(0,Math.min(100000,+v.captures||0)),tunnelCaptures:Math.max(0,Math.min(100000,+v.tunnelCaptures||0)),maidKittenTunnelCaptures:Math.max(0,Math.min(100000,+v.maidKittenTunnelCaptures||0)),tiles:{},humanMoves:Math.max(0,Math.min(1000000,+v.humanMoves||0)),humanTiles:{R:{},F:{}},humanRecent:Array.isArray(v.humanRecent)?v.humanRecent.slice(-40):[],recent:Array.isArray(v.recent)?v.recent.slice(-12):[],opponentModel:(v.opponentModel&&typeof v.opponentModel==='object')?v.opponentModel:{predictions:0,surprises:0,hypotheses:{strategy:1,bait:1,diversion:1,adaptation:1,blunder:1,random:1},lastPrediction:null}};
+    ADAPTIVE={v:2,matches:Math.max(0,Math.min(100000,+v.matches||0)),cuts:Math.max(0,Math.min(100000,+v.cuts||0)),captures:Math.max(0,Math.min(100000,+v.captures||0)),tunnelCaptures:Math.max(0,Math.min(100000,+v.tunnelCaptures||0)),maidKittenTunnelCaptures:Math.max(0,Math.min(100000,+v.maidKittenTunnelCaptures||0)),tiles:{},humanMoves:Math.max(0,Math.min(1000000,+v.humanMoves||0)),humanTiles:{R:{},F:{}},humanRecent:Array.isArray(v.humanRecent)?v.humanRecent.slice(-40):[],abilityRecent:Array.isArray(v.abilityRecent)?v.abilityRecent.slice(-100):[],abilityPredictionHistory:Array.isArray(v.abilityPredictionHistory)?v.abilityPredictionHistory.slice(-100):[],recent:Array.isArray(v.recent)?v.recent.slice(-12):[],opponentModel:(v.opponentModel&&typeof v.opponentModel==='object')?v.opponentModel:{predictions:0,surprises:0,hypotheses:{strategy:1,bait:1,diversion:1,adaptation:1,blunder:1,random:1},lastPrediction:null}};
     if(v.tiles&&typeof v.tiles==='object')Object.keys(v.tiles).slice(0,80).forEach(k=>{const n=+v.tiles[k];if(/^\d+,\d+$/.test(k)&&Number.isFinite(n))ADAPTIVE.tiles[k]=Math.max(0,Math.min(30,n))});
     ['R','F'].forEach(team=>{const src=v.humanTiles&&v.humanTiles[team];if(src&&typeof src==='object')Object.keys(src).slice(0,100).forEach(k=>{const n=+src[k];if(/^\d+,\d+$/.test(k)&&Number.isFinite(n))ADAPTIVE.humanTiles[team][k]=Math.max(0,Math.min(40,n))})});
     if(!raw)saveAdaptive();
-  }catch(e){ADAPTIVE={v:2,matches:0,cuts:0,captures:0,tunnelCaptures:0,maidKittenTunnelCaptures:0,tiles:{},humanMoves:0,humanTiles:{R:{},F:{}},humanRecent:[],recent:[],opponentModel:{predictions:0,surprises:0,hypotheses:{strategy:1,bait:1,diversion:1,adaptation:1,blunder:1,random:1},lastPrediction:null}}}
+  }catch(e){ADAPTIVE={v:2,matches:0,cuts:0,captures:0,tunnelCaptures:0,maidKittenTunnelCaptures:0,tiles:{},humanMoves:0,humanTiles:{R:{},F:{}},humanRecent:[],abilityRecent:[],abilityPredictionHistory:[],recent:[],opponentModel:{predictions:0,surprises:0,hypotheses:{strategy:1,bait:1,diversion:1,adaptation:1,blunder:1,random:1},lastPrediction:null}}}
 }
 function saveAdaptive(){
-  try{if(!window.localStorage)return false;const compact={...ADAPTIVE,tiles:Object.fromEntries(Object.entries(ADAPTIVE.tiles).sort((a,b)=>b[1]-a[1]).slice(0,60)),humanTiles:{R:Object.fromEntries(Object.entries(ADAPTIVE.humanTiles.R||{}).sort((a,b)=>b[1]-a[1]).slice(0,60)),F:Object.fromEntries(Object.entries(ADAPTIVE.humanTiles.F||{}).sort((a,b)=>b[1]-a[1]).slice(0,60))},humanRecent:ADAPTIVE.humanRecent.slice(-40),recent:ADAPTIVE.recent.slice(-10)};localStorage.setItem(ADAPTIVE_KEY,JSON.stringify(compact));return true}catch(e){return false}
+  try{if(!window.localStorage)return false;const compact={...ADAPTIVE,tiles:Object.fromEntries(Object.entries(ADAPTIVE.tiles).sort((a,b)=>b[1]-a[1]).slice(0,60)),humanTiles:{R:Object.fromEntries(Object.entries(ADAPTIVE.humanTiles.R||{}).sort((a,b)=>b[1]-a[1]).slice(0,60)),F:Object.fromEntries(Object.entries(ADAPTIVE.humanTiles.F||{}).sort((a,b)=>b[1]-a[1]).slice(0,60))},humanRecent:ADAPTIVE.humanRecent.slice(-40),abilityRecent:(ADAPTIVE.abilityRecent||[]).slice(-100),abilityPredictionHistory:(ADAPTIVE.abilityPredictionHistory||[]).slice(-100),recent:ADAPTIVE.recent.slice(-10)};localStorage.setItem(ADAPTIVE_KEY,JSON.stringify(compact));return true}catch(e){return false}
 }
-function refreshAdaptiveStatus(){const el=$('adaptiveStatus');if(el)el.textContent=(ADAPTIVE_ENABLED?'Aktif':'Nonaktif')+' · match '+ADAPTIVE.matches+' · gerak manusia dipelajari '+ADAPTIVE.humanMoves+' · pemotongan rute '+ADAPTIVE.cuts+' · tangkapan '+ADAPTIVE.captures+' (terowongan '+ADAPTIVE.tunnelCaptures+', Maid/Kitten '+ADAPTIVE.maidKittenTunnelCaptures+') · prediksi '+(ADAPTIVE.opponentModel?.predictions||0)+' · kejutan '+(ADAPTIVE.opponentModel?.surprises||0)+'. '+(ADAPTIVE_ENABLED?'Hipotesis lawan diperbarui bertahap, bukan dianggap pasti.':'Bobot dasar digunakan.')}
+function refreshAdaptiveStatus(){const el=$('adaptiveStatus');if(el)el.textContent=(ADAPTIVE_ENABLED?'Aktif':'Nonaktif')+' · match '+ADAPTIVE.matches+' · gerak manusia dipelajari '+ADAPTIVE.humanMoves+' · pemotongan rute '+ADAPTIVE.cuts+' · tangkapan '+ADAPTIVE.captures+' (terowongan '+ADAPTIVE.tunnelCaptures+', Maid/Kitten '+ADAPTIVE.maidKittenTunnelCaptures+') · prediksi gerak '+(ADAPTIVE.opponentModel?.predictions||0)+' · kejutan '+(ADAPTIVE.opponentModel?.surprises||0)+' · kemampuan dipelajari '+(ADAPTIVE.abilityRecent?.length||0)+' · prediksi kemampuan '+(ADAPTIVE.opponentModel?.abilityPredictions||0)+'. '+(ADAPTIVE_ENABLED?'Hipotesis lawan diperbarui bertahap, bukan dianggap pasti.':'Bobot dasar digunakan.')}
 function setAdaptiveEnabled(on){ADAPTIVE_ENABLED=!!on;refreshAdaptiveStatus()}
 function adaptiveRecord(type,x,y,extra={}){
   if(!ADAPTIVE_ENABLED)return;
@@ -176,6 +176,45 @@ function adaptivePredictHumanMove(p,from,to){
   let predicted=null,confidence=0;
   if(same.length>=3){const counts={};for(let i=1;i<same.length;i++){const a=same[i-1],b=same[i];if(a.to&&b.to){const k=b.to[0]+','+b.to[1];counts[k]=(counts[k]||0)+1;}}const ranked=Object.entries(counts).sort((a,b)=>b[1]-a[1]);if(ranked.length){predicted=ranked[0][0].split(',').map(Number);confidence=ranked[0][1]/Math.max(1,same.length-1);}}
   if(predicted){model.predictions=(model.predictions||0)+1;const hit=predicted[0]===to.x&&predicted[1]===to.y;if(!hit){model.surprises=(model.surprises||0)+1;const h=model.hypotheses||(model.hypotheses={strategy:1,bait:1,diversion:1,adaptation:1,blunder:1,random:1});const moved=Math.abs(to.x-from.x)+Math.abs(to.y-from.y);const oldDist=Math.abs(predicted[0]-from.x)+Math.abs(predicted[1]-from.y);const goal=S&&S.P?S.P.filter(q=>q.team!=='R'&&q.team!=='F'&&false):[];const humanTeam=p.team;const enemy=(S&&S.P||[]).filter(q=>q.team!==humanTeam&&!q.done&&!q.pg);const nearestThreat=enemy.reduce((v,q)=>Math.min(v,Math.abs(q.x-to.x)+Math.abs(q.y-to.y)),99);const towardPattern=confidence>=.45;h.strategy=Math.min(20,(h.strategy||1)+(towardPattern&&moved>0?0.35:0.1));h.bait=Math.min(20,(h.bait||1)+(nearestThreat<=3?0.55:0.08));h.diversion=Math.min(20,(h.diversion||1)+(nearestThreat>5&&moved>1?0.35:0.08));h.adaptation=Math.min(20,(h.adaptation||1)+(model.surprises>1?0.3:0.05));h.blunder=Math.min(20,(h.blunder||1)+(nearestThreat<=2&&moved===0?0.4:0.05));h.random=Math.min(20,(h.random||1)+(confidence<.25?0.3:0.04));model.lastPrediction={team:p.team,role:p.role||'',expected:predicted,actual:[to.x,to.y],confidence,round:S?.round||0};}else model.lastPrediction=null;}
+}
+function adaptiveAbilityTargetFromLabel(label){
+  const text=String(label||'');
+  const found=(S?.P||[]).filter(q=>q&&q.name&&text.includes(q.name));
+  return found.length?{id:found[0].id,name:found[0].name,team:found[0].team,role:found[0].role,at:[found[0].x,found[0].y]}:null;
+}
+function adaptiveAbilitySnapshot(){
+  return {players:(S?.P||[]).map(q=>({id:q.id,name:q.name,team:q.team,role:q.role,x:q.x,y:q.y,pg:!!q.pg,stun:q.stun||0,seal:!!q.seal,done:!!q.done,cd:q.cd||0,cake:!!q.cake,key:!!q.key})),doors:(S?.doors||[]).map(d=>({x:d.x,y:d.y,o:!!d.o})),delivered:S?.delivered||0,phase:S?.phase||'',round:S?.round||0,over:S?.over||null,portal:!!S?.portal,off:(S?.off||[]).slice()};
+}
+function adaptiveAbilityOutcome(before,after,target,logBefore){
+  const old=before.players||[],now=after.players||[],changes=[];
+  for(const a of now){const b=old.find(x=>x.id===a.id);if(!b)continue;const diff=[];['x','y','pg','stun','seal','done','cake','key'].forEach(k=>{if(a[k]!==b[k])diff.push(k+':'+b[k]+'→'+a[k])});if(diff.length)changes.push({name:a.name,id:a.id,changes:diff});}
+  const t=target&&now.find(x=>x.id===target.id),tb=target&&old.find(x=>x.id===target.id);
+  let status='efek-tidak-terdeteksi';
+  if(target&&tb&&t){if(t.pg&&!tb.pg)status='target-pingsan';else if(t.stun>tb.stun)status='target-terkena-stun';else if(t.seal&&!tb.seal)status='target-tersegel';else if(t.x!==tb.x||t.y!==tb.y)status='target-berpindah';else if(t.done&&!tb.done)status='target-tereliminasi';else status='target-tidak-berubah-terdeteksi';}
+  else if(after.delivered>before.delivered)status='objektif-berhasil-disetor';
+  else if(after.portal&&!before.portal)status='portal-dibuat';
+  else if(after.phase!==before.phase)status='fase-permainan-berubah';
+  else if(changes.length)status='efek-terjadi';
+  return {status,changes,deliveredDelta:after.delivered-before.delivered,doorsChanged:(after.doors||[]).filter(d=>{const b=(before.doors||[]).find(x=>x.x===d.x&&x.y===d.y);return b&&b.o!==d.o}).map(d=>[d.x,d.y,d.o]),targetAfter:t?{at:[t.x,t.y],pg:t.pg,stun:t.stun,seal:t.seal,done:t.done}:null,logDelta:(()=>{const now=S?.log||[];let n=now.length;if(Array.isArray(logBefore)&&logBefore.length){const i=now.indexOf(logBefore[0]);if(i>=0)n=i;}return now.slice(0,n).map(x=>typeof x==='string'?x:String(x?.text||x)).slice(0,8)})()};
+}
+function adaptivePredictHumanAbility(p,label,target){
+  const hist=ADAPTIVE.abilityRecent||[],same=hist.filter(a=>a.team===p.team&&a.role===(p.role||'')&&a.label===label).slice(-20);
+  if(same.length<2)return null;
+  const targets={};same.forEach(a=>{const k=a.target?.name||'tanpa-target';targets[k]=(targets[k]||0)+1});
+  const ranked=Object.entries(targets).sort((a,b)=>b[1]-a[1]);
+  return {role:p.role||'',label,expectedTarget:ranked[0]?.[0]||null,confidence:ranked[0]?ranked[0][1]/same.length:0,samples:same.length};
+}
+function adaptiveRecordHumanAbility(p,label,before,after,target,logBefore){
+  if(!ADAPTIVE_ENABLED||!p||p.ai||!['R','F'].includes(p.team))return;
+  ADAPTIVE.abilityRecent=ADAPTIVE.abilityRecent||[];
+  ADAPTIVE.abilityPredictionHistory=ADAPTIVE.abilityPredictionHistory||[];
+  const prediction=adaptivePredictHumanAbility(p,label,target);
+  const outcome=adaptiveAbilityOutcome(before,after,target,logBefore);
+  const hit=prediction?(!prediction.expectedTarget||prediction.expectedTarget===(target?.name||'tanpa-target')):null;
+  const record={team:p.team,user:p.name,role:p.role||'',label:String(label||'Aksi tanpa label'),target:target?{name:target.name,team:target.team,role:target.role,at:target.at}:null,purpose:String(label||'').replace(/^.*?\s/,'').slice(0,100),from:[before.players.find(x=>x.id===p.id)?.x,before.players.find(x=>x.id===p.id)?.y],round:before.round,outcome,prediction:prediction?{expectedTarget:prediction.expectedTarget,confidence:prediction.confidence,hit}:null};
+  ADAPTIVE.abilityRecent.push(record);ADAPTIVE.abilityRecent=ADAPTIVE.abilityRecent.slice(-100);
+  if(prediction){ADAPTIVE.opponentModel.abilityPredictions=(ADAPTIVE.opponentModel.abilityPredictions||0)+1;ADAPTIVE.opponentModel.abilityPredictionHistory.push({round:record.round,role:record.role,label:record.label,expectedTarget:prediction.expectedTarget,actualTarget:target?.name||null,confidence:prediction.confidence,hit,outcome:outcome.status});ADAPTIVE.abilityPredictionHistory=ADAPTIVE.abilityPredictionHistory.slice(-100);if(!hit)ADAPTIVE.opponentModel.abilitySurprises=(ADAPTIVE.opponentModel.abilitySurprises||0)+1;}
+  saveAdaptive();refreshAdaptiveStatus();
 }
 function adaptiveRecordHumanMove(p,from,to){
   if(!ADAPTIVE_ENABLED||!p||p.ai||!from||!to||!['R','F'].includes(p.team))return;
@@ -1348,7 +1387,13 @@ if(R=='Soulmancer'&&p.cd==0&&!p.sb&&!p.soulBorrowBusy&&!atBase(p)){
   if(!a||typeof a.run!=='function')return;
   const q=a.sharedOwner||cp(),c=q?q.cd:0,prevCur=S?S.cur:-1,prevPhase=S?S.phase:'',diagBefore=rvfDiagSnapshot();
   rvfDiag('ABILITY_USED',{user:q&&q.name||null,role:q&&q.role||null,label:a.label||'Aksi tanpa label',phase:prevPhase,cooldownBefore:c,target:a.target&& (a.target.name||a.target.id)||null});
+  const humanAbility=!!(q&&!q.ai&&['R','F'].includes(q.team));
+  const abilityLabel=a.label||'Aksi tanpa label';
+  const abilityTarget=humanAbility?adaptiveAbilityTargetFromLabel(abilityLabel):null;
+  const abilityBefore=humanAbility?adaptiveAbilitySnapshot():null;
+  const abilityLogBefore=(S?.log||[]).slice();
   a.run();
+  if(humanAbility&&S)adaptiveRecordHumanAbility(q,abilityLabel,abilityBefore,adaptiveAbilitySnapshot(),abilityTarget,abilityLogBefore);
   const diagAfter=rvfDiagSnapshot();rvfDiff(diagBefore,diagAfter,'ability:'+((a.label)||'unknown'));
   if(q)rvfDiag('ABILITY_RESULT',{user:q.name,label:a.label||'Aksi tanpa label',cooldownBefore:c,cooldownAfter:q.cd??null,phaseBefore:prevPhase,phaseAfter:S&&S.phase});
   if(!S||S.over)return;
