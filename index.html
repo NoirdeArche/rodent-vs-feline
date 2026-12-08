@@ -111,6 +111,23 @@ const rnd=n=>1+Math.floor(Math.random()*n),ch=(x,y)=>x<0||y<0||x>=N||y>=N?'#':G[
 const find=c=>{for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(G[y][x]==c)return[x,y]};
 let RB=find('R'),FB=find('F');const DIRS=[[1,0],[-1,0],[0,1],[0,-1]];
 const atBase=p=>p.team=='R'&&p.x==RB[0]&&p.y==RB[1];
+const isRodentBaseCell=(x,y)=>ch(x,y)=='R';
+const isRodentTunnelCell=(x,y)=>ch(x,y)=='T';
+const felineSafeCell=(x,y,allowTunnel=false)=>isRodentBaseCell(x,y)||(!allowTunnel&&isRodentTunnelCell(x,y));
+function felineReach(p,n,allowTunnel=false){
+ const D=Array.from({length:N},()=>Array(N).fill(1e9)),q=[[p.x,p.y]];
+ D[p.y][p.x]=0;
+ for(let i=0;i<q.length;i++){
+  const [x,y]=q[i]; if(D[y][x]>=n)continue;
+  for(const [a,b] of DIRS){
+   const X=x+a,Y=y+b,c=ch(X,Y),d=doorAt(X,Y);
+   if(c=='#'||felineSafeCell(X,Y,allowTunnel)||D[Y][X]<1e9||d&&!d.o)continue;
+   D[Y][X]=D[y][x]+1;q.push([X,Y]);
+  }
+ }
+ const actor=abilityActor(p);
+ return S.P.filter(t=>t!==actor&&!t.inb&&!felineSafeCell(t.x,t.y,allowTunnel)&&D[t.y][t.x]<=n);
+}
 const MAPS=[{G,TR,CK,KY,DR},{G:["#########################","#.......................#","#.####.#####.#####.####.#","#.####.#####.TTTTT.####.#","#.####.#####.#####.####.#","#.####.#####.#####.####.#","#.......................#","#.#T##.#####.#####.####.#","#.#T##.#####.#####.####.#","#.#T##.#####.#####.####.#","#.#T##.#####.#####.####.#","#.#T##.#####.#####.####.#","............F............","#.####.#####.#####.##T#.#","#.####.#####.#####.##T#.#","#.####.#####.#####.##T#.#","#.####.#####.#####.##T#.#","#.####.#####.#####.##T#.#","#.......................#","#.####.#####.#####.####.#","#.####.#####.#####.####.#","#.####.TTTTT.#####.####.#","#.####.#####.#####.###R.#","#.......................#","#########################"],TR:[[6,3],[18,3],[12,5],[12,19],[3,18],[21,6],[9,12],[15,12],[6,21]],CK:[[0,12],[24,12]],KY:[[3,9],[12,20]],DR:[[1,12],[23,12]]}];
 function setMap(i){const m=MAPS[i];G=m.G;TR=m.TR;CK=m.CK;KY=m.KY;DR=m.DR;RB=find('R');FB=find('F')}
 let S=null,timer=null;
@@ -1158,7 +1175,7 @@ function startTurn(){
   return !S.over;
 }
 
-function capture(f){S.P.forEach(r=>{if(r.team=='R'&&(!r.pg||r.sb)&&!r.done&&!r.inb&&r.x==f.x&&r.y==f.y){if(r.sb){const q=r.sb;r.sb=null;clearSoulBorrow(r,true);q.pg=true;q.ctl=null;q.ai=q.ai0;log('🐱 '+f.name+' menangkap tubuh '+r.name+'! Roh terputus.');return}if(r.role=='Knight'&&r.sh!=S.round){r.sh=S.round;if(rnd(6)<=3){log('🛡 '+r.name+' menangkis '+f.name+' (Shield)!');return}}if(r.role=='Wrestler'&&(r.dk||{})[f.id]!=S.round){duel(r,f);return}if(evade(r,f))return;r.pg=true;adaptiveRecord('capture',r.x,r.y,{tunnel:ch(r.x,r.y)==='T',maidKitten:S.P.some(z=>z.team==='F'&&!z.done&&(z.role==='Maid'||z.role==='Kitten'))});log('🐱 '+f.name+' menangkap '+r.name+'!')}});win()}
+function capture(f){if(f&&f.team=='F'&&isRodentBaseCell(f.x,f.y))return;S.P.forEach(r=>{if(r.team=='R'&&(!r.pg||r.sb)&&!r.done&&!r.inb&&!isRodentBaseCell(r.x,r.y)&&r.x==f.x&&r.y==f.y){if(r.sb){const q=r.sb;r.sb=null;clearSoulBorrow(r,true);q.pg=true;q.ctl=null;q.ai=q.ai0;log('🐱 '+f.name+' menangkap tubuh '+r.name+'! Roh terputus.');return}if(r.role=='Knight'&&r.sh!=S.round){r.sh=S.round;if(rnd(6)<=3){log('🛡 '+r.name+' menangkis '+f.name+' (Shield)!');return}}if(r.role=='Wrestler'&&(r.dk||{})[f.id]!=S.round){duel(r,f);return}if(evade(r,f))return;r.pg=true;adaptiveRecord('capture',r.x,r.y,{tunnel:ch(r.x,r.y)==='T',maidKitten:S.P.some(z=>z.team==='F'&&!z.done&&(z.role==='Maid'||z.role==='Kitten'))});log('🐱 '+f.name+' menangkap '+r.name+'!')}});win()}
 function flee(r,f,n=3){for(let i=0;i<n;i++){const m=DIRS.map(([a,b])=>({x:r.x+a,y:r.y+b})).filter(m=>passable(r,m.x,m.y)&&!(m.x==f.x&&m.y==f.y)).sort((a,b)=>(Math.abs(b.x-f.x)+Math.abs(b.y-f.y))-(Math.abs(a.x-f.x)+Math.abs(a.y-f.y)));if(m[0]){r.x=m[0].x;r.y=m[0].y}}}
 
   function los(p,n){
@@ -1169,7 +1186,7 @@ function flee(r,f,n=3){for(let i=0;i<n;i++){const m=DIRS.map(([a,b])=>({x:r.x+a,
     for(let i=1;i<=n;i++){
       const x=p.x+a*i,y=p.y+b*i,d=doorAt(x,y);
 
-      if(ch(x,y)=='#'||d&&!d.o||p.team=='F'&&ch(x,y)=='T')break;
+      if(ch(x,y)=='#'||d&&!d.o||p.team=='F'&&felineSafeCell(x,y,false))break;
 
       S.P.forEach(q=>{
         if(q!==actor&&!q.done&&q.x==x&&q.y==y)o.push(q);
@@ -1221,7 +1238,7 @@ function acts(p){if(p.pg||p.stun>0||(p.inb&&p.role!='Engineer')||p.seal)return[]
  if(R=='Sheriff'&&!S.used&&S.P.some(q=>q.team=='R'&&q.pg))L(4+(p.buff==1)).filter(t=>t.team=='F').forEach(t=>P('k','🔫 Tembak '+t.name,()=>{if(p.xu>0)p.xu--;else S.used=true;const d=ab(p,x=>x<=3);if(d<=3){inflict(t,p,2);log('🔫 '+t.name+' kena Super Stun ('+d+')')}else log('🔫 Meleset ('+d+')')}));
  if(R=='Engineer'&&!S.used){if(p.ai){const t=engTrap(p);if(t)P('a','🔧 Matikan jebakan',()=>{if(p.xu>0)p.xu--;else S.used=true;S.off.push(t[0]+','+t[1]);while(S.off.length>1+(p.buff==2))S.off.shift();log('🔧 '+p.name+' menonaktifkan jebakan di kolom '+t[0]+', baris '+t[1])})}else P('a','🔧 Pilih jebakan (klik di peta)',()=>{S.pick='trap'})}
  if(R=='Sniper'&&!S.used)L(24).filter(E).forEach(t=>P('a','🎯 Tembak '+t.name,()=>{let d=rnd(6);if(d<5&&p.hh){p.hh=false;const d2=rnd(6);log('🎯 Happy Hunting: reroll '+d+' → '+d2);d=d2}if(d>=5&&!evade(t,p)){p.hh=true;t.pg=true;log('🎯 '+t.name+' Pingsan! ('+d+')');if(S.sn){S.used=true;S.first=false;endTurn()}else S.sn=1}else{log('🎯 Meleset ('+d+'), jalan 2 langkah');S.used=true;S.first=false;S.steps=2;S.roll=2;S.phase='move';S.last=null;S.bonusUsed=true}}));
- if(R=='Hypnotist'&&p.cd==0){const T=reach(p,10,true).filter(t=>!t.done&&!t.pg&&!t.inb);if(T.length)P('a','🌀 Hipnotis ('+T.length+' target)',()=>{p.cd=3;const bad=T.filter(t=>rr(t)<=3&&!evade(t,p,1));if(!bad.length)return log('Hipnotis: tidak ada target gagal.');log('Hipnotis: '+bad.length+' target gagal');if(bad.length==1||p.ai)pickCtl(p,bad[0]);else{S.cpick={by:p,list:bad};S.phase='cpick'}})}
+ if(R=='Hypnotist'&&p.cd==0){const T=felineReach(p,10,false).filter(t=>!t.done&&!t.pg&&!t.inb);if(T.length)P('a','🌀 Hipnotis ('+T.length+' target)',()=>{p.cd=3;const bad=T.filter(t=>rr(t)<=3&&!evade(t,p,1));if(!bad.length)return log('Hipnotis: tidak ada target gagal.');log('Hipnotis: '+bad.length+' target gagal');if(bad.length==1||p.ai)pickCtl(p,bad[0]);else{S.cpick={by:p,list:bad};S.phase='cpick'}})}
  if(R=='Hookmaster'&&p.cd==0){const g={};L(6).filter(t=>!t.done&&!t.pg&&!t.inb).forEach(t=>(g[Math.sign(t.x-p.x)+','+Math.sign(t.y-p.y)]??=[]).push(t));Object.values(g).forEach(T=>P('e','🪝 Kait '+T.map(t=>t.name),()=>{p.cd=2;const r=T.map(t=>[rr(t),t]).filter(a=>a[0]<=4&&!(a[1].team==='R'&&evade(a[1],p,1))).sort((a,b)=>a[0]-b[0]);log('🪝 Hook: '+r.length+' gagal');if(r[0])pull(r[0][1],p,rnd(6))}))}
  if(R=='Whisperer'&&p.cd==0){const T=reach(p,8+(p.buff==1?1:0),true).filter(t=>t.team=='F'&&!t.done&&!t.pg&&!t.inb);if(T.length)P('k','🗣 Whisper ('+T.length+' Feline)',()=>{p.cd=3;const bad=T.filter(t=>rnd(6)<=4),d=rnd(6);log('🗣 Whisper: '+bad.length+' gagal, digerakkan '+d);if(!bad.length)return;if(p.ai)whispererStrategicShift(bad,p,d);else{S.grp={list:bad,n:d,sp:S.phase};S.phase='grp'}})}
  if(R=='Knight'&&!S.kn&&L(2).every(t=>!E(t))){reach(p,1+(p.buff==1),false).filter(t=>t.team=='F').forEach(t=>P('k','⚔ Sword '+t.name,()=>{S.kn=1;const d=ab(p,x=>x<=3);if(d<=3){inflict(t,p,2);log('⚔ '+t.name+' Super Stun ('+d+')')}else log('⚔ Sword meleset ('+d+')')}));L(5+(p.buff==5?1:0)).filter(t=>t.team=='F').forEach(t=>P('k','🏹 Bow '+t.name,()=>{S.kn=1;const d=ab(p,x=>x>=5);if(d>=5){inflict(t,p,1);log('🏹 '+t.name+' Stun ('+d+')')}else log('🏹 Bow meleset ('+d+')')}))}
@@ -1252,8 +1269,8 @@ function acts(p){if(p.pg||p.stun>0||(p.inb&&p.role!='Engineer')||p.seal)return[]
   }
  }
  if(R=='Rider'){p.cargo=p.cargo||[];const cap=1+(p.buff==2);if(p.cargo.length<cap)S.P.filter(q=>q!==p&&q.team=='R'&&!q.inb&&!q.done&&q.x==p.x&&q.y==p.y&&!p.cargo.includes(q)).forEach(q=>P('k','🚗 Bawa '+q.name,()=>{p.cargo.push(q);log('🚗 '+p.name+' membawa '+q.name)}));if(!p.ai)p.cargo.forEach(q=>P('k','🚗 Turunkan '+q.name,()=>{p.cargo=p.cargo.filter(c=>c!==q);log('🚗 '+q.name+' turun')}))}
- if(R=='Arbiter'&&p.cd==0)reach(p,6,false).filter(t=>E(t)&&!t.seal).forEach(t=>P('a','🔏 Segel '+t.name,()=>{t.seal=true;p.cd=4;log('🔏 '+p.name+' menyegel kemampuan '+t.name)}));
- if(R=='Maid'&&p.cd==0){const seen=[];for(const[a,b]of DIRS){const x=p.x+a,y=p.y+b;if(ch(x,y)!='T'||tlocked(x,y)||seen.some(s=>s.has(x+','+y)))continue;const comp=tcomp(x,y);seen.push(comp);const ins=S.P.filter(q=>!q.done&&!q.inb&&comp.has(q.x+','+q.y));
+ if(R=='Arbiter'&&p.cd==0)felineReach(p,6,false).filter(t=>E(t)&&!t.seal).forEach(t=>P('a','🔏 Segel '+t.name,()=>{t.seal=true;p.cd=4;log('🔏 '+p.name+' menyegel kemampuan '+t.name)}));
+ if(R=='Maid'&&p.cd==0){const seen=[];for(const[a,b]of DIRS){const x=p.x+a,y=p.y+b;if(ch(x,y)!='T'||tlocked(x,y)||seen.some(s=>s.has(x+','+y)))continue;const comp=tcomp(x,y);seen.push(comp);const ins=S.P.filter(q=>!q.done&&!q.inb&&!isRodentBaseCell(q.x,q.y)&&comp.has(q.x+','+q.y));
   if(ins.length)P('k','🧹 Vacuum ('+ins.length+')',()=>{p.cd=3;ins.forEach(q=>{const d=rr(q);if(d<=3&&!(q.team=='R'&&evade(q,p,1))){q.x=p.x;q.y=p.y;log('🧹 '+q.name+' tersedot ('+d+')')}else log('🧹 '+q.name+' lolos ('+d+')')});S.steps=0;S.cut=true;capture(p);after(p)});
   else if(!p.ai||S.P.some(r=>r.team=='R'&&!r.pg&&!r.inb&&!r.done&&Math.abs(r.x-x)+Math.abs(r.y-y)<=10))P('k','🧹 Tutup terowongan ('+x+','+y+')',()=>{S.patch=comp;p.cd=3;S.steps=0;S.cut=true;log('🧹 '+p.name+' menutup terowongan');after(p)})}}
  if(R=='Cleric'&&!S.used){const T=L(4+(p.buff==1?1:0)).filter(t=>t.team=='R'&&(t.pg||t.stun>0));if(T.length){const heal=t=>{t.pg=false;t.stun=0};if(p.buff==6)P('k','✨ Bangkitkan semua ('+T.length+')',()=>{T.forEach(heal);S.used=true;log('✨ '+p.name+' membangkitkan '+T.length+' Rodent')});else T.forEach(t=>P('k','✨ Bangkitkan '+t.name,()=>{heal(t);S.used=true;log('✨ '+p.name+' membangkitkan '+t.name)}))}}
@@ -1287,7 +1304,9 @@ if(R=='Sweetheart'){
     });
   }
 
-  if(p.pt&&(!p.pt.seal||p.buff==8)){
+  // Partner yang sedang ditelan tetap terikat, tetapi tidak dapat
+  // meminjamkan kemampuan sampai Gluttony memuntahkannya kembali.
+  if(p.pt&&!p.pt.done&&!p.pt.sw&&(!p.pt.seal||p.buff==8)){
     const q=p.pt;
 
     if(q.role=='Teleporter'&&!q.cd){
@@ -1389,8 +1408,8 @@ function whispererStrategicShift(group,origin,steps){
 }
 function pull(t,f,n,aw){const D=bfs([[f.x,f.y]],t),s=aw?-1:1;for(let i=0;i<n;i++){if(!aw&&t.x==f.x&&t.y==f.y)break;const m=DIRS.map(([a,b])=>({x:t.x+a,y:t.y+b})).filter(m=>passable(t,m.x,m.y)&&D[m.y][m.x]<1e9).sort((a,b)=>s*(D[a.y][a.x]-D[b.y][b.x]))[0];if(!m||s*(D[m.y][m.x]-D[t.y][t.x])>=0)break;t.x=m.x;t.y=m.y}
  log('➡ '+t.name+(aw?' terdorong menjauhi ':' ditarik ke arah ')+f.name);if(!aw&&t.x==f.x&&t.y==f.y)capture(f)}
-function blackholeCells(p){const out=[],D=dmap(p,8,true);for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(D[y][x]>0&&D[y][x]<=8)out.push([x,y]);return out}
-function devour(p,x,y){p.cd=4;const c=[[x,y],[x+1,y],[x-1,y],[x,y+1],[x,y-1]];S.P.forEach(t=>{if(t!==p&&!t.inb&&c.some(a=>a[0]==t.x&&a[1]==t.y)){const d=rr(t);if(d<=3&&!(t.team=='R'&&evade(t,p,1))){t.x=p.x;t.y=p.y;log('🕳 '+t.name+' tersedot ('+d+')')}else log('🕳 '+t.name+' selamat ('+d+')')}});capture(p);S.pick=null}
+function blackholeCells(p){const out=[],D=(()=>{const A=Array.from({length:N},()=>Array(N).fill(1e9)),q=[[p.x,p.y]];A[p.y][p.x]=0;for(let i=0;i<q.length;i++){const[x,y]=q[i];if(A[y][x]>=8)continue;for(const[a,b]of DIRS){const X=x+a,Y=y+b,c=ch(X,Y),d=doorAt(X,Y);if(c=='#'||felineSafeCell(X,Y,false)||A[Y][X]<1e9||d&&!d.o)continue;A[Y][X]=A[y][x]+1;q.push([X,Y])}}return A})();for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(D[y][x]>0&&D[y][x]<=8&&!felineSafeCell(x,y,false))out.push([x,y]);return out}
+function devour(p,x,y){if(felineSafeCell(x,y,false))return log('🕳 Kotak aman Rodent tidak dapat ditarget Devour.');p.cd=4;const c=[[x,y],[x+1,y],[x-1,y],[x,y+1],[x,y-1]].filter(a=>!felineSafeCell(a[0],a[1],false));S.P.forEach(t=>{if(t!==p&&!t.inb&&!felineSafeCell(t.x,t.y,false)&&c.some(a=>a[0]==t.x&&a[1]==t.y)){const d=rr(t);if(d<=3&&!(t.team=='R'&&evade(t,p,1))){t.x=p.x;t.y=p.y;log('🕳 '+t.name+' tersedot ('+d+')')}else log('🕳 '+t.name+' selamat ('+d+')')}});capture(p);S.pick=null}
 function cell(e){const r=cv.getBoundingClientRect();return[Math.floor((e.clientX-r.left)/r.width*N),Math.floor((e.clientY-r.top)/r.height*N)]}
 function pickClick(e){const[x,y]=cell(e),p=cp();
  if(S.pick=='trap'){if(!TR.some(t=>t[0]==x&&t[1]==y))return log('Klik salah satu jebakan (kotak bergaris merah).');if(S.off.includes(x+','+y))return log('Jebakan itu sudah nonaktif.');S.off.push(x+','+y);while(S.off.length>1+(p.buff==2))S.off.shift();if(p.xu>0)p.xu--;else S.used=true;S.pick=null;log('🔧 '+p.name+' menonaktifkan jebakan di kolom '+x+', baris '+y)}
@@ -1612,7 +1631,7 @@ function offerBuff(q){return}
 function setBuff(n){const q=S.bpick;if(!q)return;q.buff=n;S.bpick=null;log('🍰 '+q.name+' memilih Buff Kue: '+BN[n-1]);ui()}
 function inflict(t,p,lv){if(p.buff==5)lv++;if(lv>=3){t.pg=true;log('💥 '+t.name+' Pingsan!')}else t.stun=Math.max(t.stun,lv);if(t.gs)spit(t,p)}
 function uniq(){['R','F'].forEach(t=>{const s=[...document.querySelectorAll('.rl[data-t="'+t+'"]')],v=s.map(x=>x.value).filter(x=>x!='—');s.forEach(x=>[...x.options].forEach(o=>o.disabled=o.value!='—'&&o.value!=x.value&&v.includes(o.value)))})}
-function swallow(g,t){g.gs=t;g.gt=0;t.done=true;t.sw=true;if(t.cake){S.cakes.filter(c=>c.o===t).forEach(c=>{c.t=false;c.x=t.x;c.y=t.y});t.cake=false}if(t.key){S.keys.filter(k=>k.o===t).forEach(k=>{k.t=false;k.x=t.x;k.y=t.y});t.key=false}log('🐸 '+g.name+' menelan '+t.name+'!')}
+function swallow(g,t){g.gs=t;g.gt=0;t.done=true;t.sw=true;/* Jangan hapus t.pt atau relasi Sweetheart yang menunjuk ke t: telan hanya menonaktifkan kemampuan sementara. */if(t.cake){S.cakes.filter(c=>c.o===t).forEach(c=>{c.t=false;c.x=t.x;c.y=t.y});t.cake=false}if(t.key){S.keys.filter(k=>k.o===t).forEach(k=>{k.t=false;k.x=t.x;k.y=t.y});t.key=false}log('🐸 '+g.name+' menelan '+t.name+'!')}
 function spit(g,at){const t=g.gs;if(!t)return;g.gs=null;t.done=false;t.sw=false;t.pg=false;const D=dmap(g,3,false),c=[];for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(D[y][x]<=3&&D[y][x]>0)c.push([x,y,D[y][x]]);c.sort((a,b)=>b[2]-a[2]||(at?Math.abs(a[0]-at.x)+Math.abs(a[1]-at.y)-Math.abs(b[0]-at.x)-Math.abs(b[1]-at.y):0));const m=c[0]||[g.x,g.y];t.x=m[0];t.y=m[1];log('🐸 '+g.name+' memuntahkan '+t.name+' (bangun!)')}
 function portalOwner(p){
   return (p&&p.role=='Sweetheart'&&p.pt&&p.pt.role=='Teleporter')?p.pt:p;
