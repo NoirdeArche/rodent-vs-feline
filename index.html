@@ -1158,7 +1158,7 @@ function startTurn(){
   return !S.over;
 }
 
-function capture(f){S.P.forEach(r=>{if(r.team=='R'&&(!r.pg||r.sb)&&!r.done&&!r.inb&&r.x==f.x&&r.y==f.y){if(r.sb){const q=r.sb;r.sb=null;q.pg=true;q.ctl=null;q.ai=q.ai0;log('🐱 '+f.name+' menangkap tubuh '+r.name+'! Roh terputus.');return}if(r.role=='Knight'&&r.sh!=S.round){r.sh=S.round;if(rnd(6)<=3){log('🛡 '+r.name+' menangkis '+f.name+' (Shield)!');return}}if(r.role=='Wrestler'&&(r.dk||{})[f.id]!=S.round){duel(r,f);return}if(evade(r,f))return;r.pg=true;adaptiveRecord('capture',r.x,r.y,{tunnel:ch(r.x,r.y)==='T',maidKitten:S.P.some(z=>z.team==='F'&&!z.done&&(z.role==='Maid'||z.role==='Kitten'))});log('🐱 '+f.name+' menangkap '+r.name+'!')}});win()}
+function capture(f){S.P.forEach(r=>{if(r.team=='R'&&(!r.pg||r.sb)&&!r.done&&!r.inb&&r.x==f.x&&r.y==f.y){if(r.sb){const q=r.sb;r.sb=null;clearSoulBorrow(r,true);q.pg=true;q.ctl=null;q.ai=q.ai0;log('🐱 '+f.name+' menangkap tubuh '+r.name+'! Roh terputus.');return}if(r.role=='Knight'&&r.sh!=S.round){r.sh=S.round;if(rnd(6)<=3){log('🛡 '+r.name+' menangkis '+f.name+' (Shield)!');return}}if(r.role=='Wrestler'&&(r.dk||{})[f.id]!=S.round){duel(r,f);return}if(evade(r,f))return;r.pg=true;adaptiveRecord('capture',r.x,r.y,{tunnel:ch(r.x,r.y)==='T',maidKitten:S.P.some(z=>z.team==='F'&&!z.done&&(z.role==='Maid'||z.role==='Kitten'))});log('🐱 '+f.name+' menangkap '+r.name+'!')}});win()}
 function flee(r,f,n=3){for(let i=0;i<n;i++){const m=DIRS.map(([a,b])=>({x:r.x+a,y:r.y+b})).filter(m=>passable(r,m.x,m.y)&&!(m.x==f.x&&m.y==f.y)).sort((a,b)=>(Math.abs(b.x-f.x)+Math.abs(b.y-f.y))-(Math.abs(a.x-f.x)+Math.abs(a.y-f.y)));if(m[0]){r.x=m[0].x;r.y=m[0].y}}}
 
   function los(p,n){
@@ -1311,14 +1311,14 @@ if(R=='Sweetheart'){
   }
 }
 
-if(R=='Soulmancer'&&p.cd==0&&!p.sb&&!atBase(p)){
+if(R=='Soulmancer'&&p.cd==0&&!p.sb&&!p.soulBorrowBusy&&!atBase(p)){
   const hasFelineWithin6=q=>{
     const D=dmap(q,6,true);
     return S.P.some(f=>f.team=='F'&&!f.done&&!f.pg&&(f.stun||0)<=0&&D[f.y]?.[f.x]<=6);
   };
   S.P.filter(q=>q.team=='R'&&q.pg&&!q.done&&!q.sw&&q!==p&&!q.sb).forEach(q=>{
     if(!p.ai||(fdist()[q.y]?.[q.x]>=5&&!hasFelineWithin6(q))){
-      P('a','👻 Rasuki '+q.name,()=>{p.pg=true;p.sb=q;q.ai0=q.ai;q.ai=p.ai;soulStart(p,q)});
+      P('a','👻 Rasuki '+q.name,()=>soulStart(p,q));
     }
   });
 }
@@ -3480,16 +3480,35 @@ function alarmOK(x,y,Ds){Ds=Ds||S.P.filter(r=>r.team=='R'&&!r.pg&&!r.inb&&!r.don
 function recallGood(p){const R=S.P.filter(r=>r.team=='R'&&!r.pg&&!r.inb&&!r.done&&ch(r.x,r.y)!='T').map(r=>[r.x,r.y]);if(!R.length)return false;const D=bfs(R,p);return Math.min(...DIRS.map(([a,b])=>D[FB[1]+b][FB[0]+a]))<D[p.y][p.x]-8}
 function pairNear(p){return S.P.some(s=>s.role=='Sweetheart'&&s.pt&&(s===p||s.pt===p)&&reach(s,4,true).includes(s===p?s.pt:s))}
 
+function clearSoulBorrow(owner,applyCooldown=true){
+  if(!owner)return;
+  const abilityOwner=owner.soulCDOwner||owner;
+  owner.soulCDOwner=null;
+  if(abilityOwner!==owner){
+    abilityOwner.soulBorrowBusy=null;
+    if(applyCooldown)abilityOwner.cd=3-(abilityOwner.buff==4?1:0);
+  }else if(applyCooldown){
+    abilityOwner.cd=3-(abilityOwner.buff==4?1:0);
+  }
+}
+
 function soulStart(p,q){
   if(!p||!q)return;
-  p.sb=q;
-  p.pg=true;
+  // Sweetheart menjalankan kemampuan melalui proxy: status rasukan harus
+  // melekat pada Sweetheart (aktor), sedangkan cooldown tetap milik Partner.
+  const abilityOwner=p._borrowOwner||p;
+  const possessor=abilityActor(p);
+  if(!possessor||!abilityOwner)return;
+  possessor.sb=q;
+  possessor.pg=true;
+  possessor.soulCDOwner=abilityOwner!==possessor?abilityOwner:null;
+  if(abilityOwner!==possessor)abilityOwner.soulBorrowBusy=possessor.id;
   q.pg=false;
   q.stun=0;
   q.inb=false;
-  q.ctl=p;
+  q.ctl=possessor;
   if(q.ai0===undefined)q.ai0=!!q.ai;
-  q.ai=!!p.ai;
+  q.ai=!!possessor.ai;
   if(S.ret==null)S.ret=S.cur;
   S.cur=S.P.indexOf(q);
   S.posTurn=1;
@@ -3502,7 +3521,7 @@ function soulStart(p,q){
   S.cut=false;
   S.view=S.cur;
   S.phase='roll';
-  log('👻 '+p.name+' merasuki '+q.name);
+  log('👻 '+possessor.name+' merasuki '+q.name);
   if(typeof ui==='function')ui();
   if(typeof draw==='function')draw();
 }
@@ -3511,8 +3530,10 @@ function soulBack(p){
   const owner=(p&&p.ctl)?p.ctl:p;
   if(!owner)return;
   const q=owner.sb||S.P.find(pl=>pl&&pl.ctl===owner)||null;
+  const abilityOwner=owner.soulCDOwner||owner;
   owner.sb=null;
   owner.pg=false;
+  clearSoulBorrow(owner,false);
   if(q){
     q.pg=true;
     q.ctl=null;
@@ -3525,7 +3546,7 @@ function soulBack(p){
       S.ret=null;
     }
   }
-  owner.cd=3-(owner.buff==4?1:0);
+  abilityOwner.cd=3-(abilityOwner.buff==4?1:0);
   log('👻 '+owner.name+' kembali ke tubuhnya.');
   if(typeof ui==='function')ui();
   if(typeof draw==='function')draw();
@@ -5942,7 +5963,7 @@ function stall(k){const p=cp();if(S.phase!='stall')return;S.phase='move';const e
  if(k<2){p.stall--;S.bonus=false;S.steps=entered?Math.min(k,S.steps):k;log(p.name+(k?' jalan 1 langkah':' diam')+' (stalling sisa '+p.stall+')');if(!S.steps)return endTurn()}
  if(!legal(p).length){log(p.name+' buntu, sisa langkah hangus.');return endTurn()}
  drive()}
-function win(){bsync();{const c0=S.P[S.cur];if(c0&&S.steps>0&&S.phase!='roll'&&(c0.pg||c0.stun>0)){S.steps=0;S.cut=true;S.bonus=false}}S.P.forEach(q=>{if(q.team=='R'&&q.pg&&!q.done&&!q.sw&&S.P.some(o=>o!==q&&o.team=='R'&&!o.pg&&!o.done&&!o.inb&&o.x==q.x&&o.y==q.y)){q.pg=false;log('💚 '+q.name+' bangun (sekotak dengan Rodent lain).')}});S.P.forEach(s=>{if(s.sb){const q=s.sb;if(!s.pg){s.sb=null;q.pg=true;q.ctl=null;q.ai=q.ai0;log('👻 Tubuh '+s.name+' dibangunkan; '+q.name+' kembali Pingsan.')}else if(q.pg){s.sb=null;q.ctl=null;q.ai=q.ai0;log('👻 '+q.name+' tertangkap saat dirasuki; roh '+s.name+' terputus.')}else if(q.x==s.x&&q.y==s.y){s.sb=null;q.pg=false;q.ctl=null;q.ai=q.ai0;log('👻 '+s.name+' dan '+q.name+' bangun ke tubuh masing-masing.')}}});portalRescue();const R=S.P.filter(p=>p.team=='R');
+function win(){bsync();{const c0=S.P[S.cur];if(c0&&S.steps>0&&S.phase!='roll'&&(c0.pg||c0.stun>0)){S.steps=0;S.cut=true;S.bonus=false}}S.P.forEach(q=>{if(q.team=='R'&&q.pg&&!q.done&&!q.sw&&S.P.some(o=>o!==q&&o.team=='R'&&!o.pg&&!o.done&&!o.inb&&o.x==q.x&&o.y==q.y)){q.pg=false;log('💚 '+q.name+' bangun (sekotak dengan Rodent lain).')}});S.P.forEach(s=>{if(s.sb){const q=s.sb;if(!s.pg){s.sb=null;clearSoulBorrow(s,true);q.pg=true;q.ctl=null;q.ai=q.ai0;log('👻 Tubuh '+s.name+' dibangunkan; '+q.name+' kembali Pingsan.')}else if(q.pg){s.sb=null;clearSoulBorrow(s,true);q.ctl=null;q.ai=q.ai0;log('👻 '+q.name+' tertangkap saat dirasuki; roh '+s.name+' terputus.')}else if(q.x==s.x&&q.y==s.y){s.sb=null;clearSoulBorrow(s,true);q.pg=false;q.ctl=null;q.ai=q.ai0;log('👻 '+s.name+' dan '+q.name+' bangun ke tubuh masing-masing.')}}});portalRescue();const R=S.P.filter(p=>p.team=='R');
 if(
   S.delivered>=S.need &&
   R.every(r=>r.inb) &&
