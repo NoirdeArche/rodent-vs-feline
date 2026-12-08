@@ -37,7 +37,7 @@ button.p{background:var(--ac);color:#fff;border-color:var(--ac)}button:disabled{
 .role-timing,.role-blessing{margin:6px 0 0;font-size:12px}
 .role-blessing{padding:5px 7px;border-left:3px solid #d4a017;background:rgba(212,160,23,.09)}
 </style></head><body>
-<h1>🐭 Rodent vs Feline <small style="font-weight:400">– v70 Conditional Tunnel Stall Fix</small></h1>
+<h1>🐭 Rodent vs Feline <small style="font-weight:400">– v73 Strategic Draft Brain</small></h1>
 <div id="wrap">
 <canvas id="cv" width="700" height="700"></canvas>
 <div id="side">
@@ -308,13 +308,48 @@ Object.assign(INFO,{Hacker:'Hacking: di AWAL giliran, tanpa lempar dadu jalan, r
 Object.assign(TM,{Hacker:'AWAL giliran (ganti lempar dadu) · klik Pintu / Terowongan ≤2 / Jebakan mana pun',Warper:'Setelah menangkap/melewati, atau selama sekotak dengan Rodent Pingsan · jarak JALUR ≤10',Sentinel:'Recall AWAL · Alarm AKHIR (klik peta)',Sweetheart:'AWAL giliran · jarak JALUR ≤5 (Partner), dukungan ≤4',Soulmancer:'AWAL giliran; kembali awal/akhir'});
 Object.assign(INFO,{Thief:'Evasion: saat akan tertangkap atau terkena kemampuan Feline yang tidak memaksamu lempar dadu, lempar D6; 1-3 lolos dan bergerak bebas 3 kotak. Dodge: saat kena jebakan lempar 2 dadu, pilih salah satu.',Survivor:'Courage: saat Pingsan, tiap awal giliran lempar D6; 5-6 bangkit dan langsung jalan. Resistance: pada Dadu Reaksi jebakan, hasil 2-3 tidak berlaku.',Teleporter:'Portal: di akhir giliran pasang 2 Portal (1 di kotak depanmu, 1 ≤10 kotak dari Portal pertama), bukan di Markas atau kotak berisi Jebakan/Kunci/Kue, tidak melewati Pintu terkunci. Rodent Pingsan di Portal otomatis pindah. Teleport: Rodent pertama di Portal pindah dan lanjut jalan. Reset: Portal hilang setelah dipakai atau diganti; CD 4 sejak dipasang atau dipakai.',Soulmancer:'Soul Blast: di awal giliran kamu Pingsan dan merasuki 1 Rodent Pingsan lain memakai kemampuannya. Di awal/akhir giliran boleh bangun kembali ke tubuhmu (rasukan kembali Pingsan, CD 3). Bila yang dirasuki tertangkap/Pingsan, kamu kembali ke tubuh dalam keadaan Pingsan. Bila tubuhmu dibangunkan Rodent lain, Soul Blast berhenti dan kamu bangun. Sekotak dengan tubuhmu = keduanya bangun.',Rider:'Vehicle: Dadu Jalan otomatis D12 tanpa lempar ulang. Kapanpun di giliranmu bawa Rodent sekotak atau yang dilewati; hasil Dadu Reaksi jebakan Rider berlaku untuk penumpang, dan ikut masuk Portal. Passenger Seat: maksimal 1 penumpang.',Hacker:'Hacking: di AWAL giliran (kecuali di Markas), tanpa lempar dadu jalan, retas 1x lewat klik peta: Pintu terkunci (D6 6 = terbuka tanpa Kunci); Terowongan MANA SAJA (D6 1-3: Feline tak bisa masuk/keluar/ditarget 3 giliran); Jebakan MANA SAJA (D6 1-3: nonaktif untuk Rodent, aktif untuk Feline sampai satu Feline dapat 1-3 pada Dadu Reaksinya).',Sweetheart:'I Choose You: awal giliran, tanpa Partner, pilih 1 Rodent ≤5 kotak jalur. Break Up: awal giliran putus (CD 5). Partner: pinjam kemampuan Partner saat tidak CD (CD kemampuan itu aktif), selama Partner tidak disegel; boleh walau Partner Pingsan. Support System: Partner ≤4 kotak = Dadu Reaksi jebakan 2x pilih terbaik; bila Sweetheart memegang Kue, Partner ikut Blessing.',Sniper:'Snipe Shoot: di awal giliran tembak Rodent di garis lurus (bukan terowongan). D6 5-6 = Pingsan, boleh menembak sekali lagi. Gagal: jalan 2 langkah. Happy Hunting: setelah berhasil mengenai target, kamu bisa reroll sekali tembakan yang gagal.',Sentinel:'Recall (awal giliran, CD 4): langsung kembali ke Markas Feline. Alarm (pasif, CD 3): tiap Rodent melewati/memicu Jebakan, semua Feline yang tidak Stun/Pingsan langsung bergerak D6 (prototype: otomatis mengejar pemicu).',Hookmaster:'Grappling Hook: setelah berjalan, Rodent garis lurus ≤6 kotak satu arah lempar D6 (5-6 selamat); pilih satu yang gagal, Hookmaster lempar D6 dan target ditarik mendekat sejauh hasilnya. CD 2.',Arbiter:'Seal Skill: di awal giliran segel seluruh kemampuan 1 Rodent Aktif ≤6 kotak jalur. CD 4. Di akhir giliran Rodent itu, ia lempar D6; 5-6 lepas dari segel.',Warper:'Shifting: setelah menangkap atau melewati Rodent Pingsan, pindahkan dia sampai 10 kotak jalur ke kotak kosong (bukan berisi Pemain, Kunci, Kue, Jebakan, Terowongan, Markas); klik peta. Selama sekotak dengan Rodent Pingsan kamu bisa terus memindahkannya.',Gluttony:'Eat: sekali per giliran, saat sekotak atau melewati Rodent Pingsan, telan dia (hilang dari arena, tak bisa ditarget/memakai kemampuan; Kue/Kunci terjatuh). Bloated: tiap 2 giliran lempar D6; 1-3 muntahkan 3 kotak di depan (bangun). Kena Stun/Super Stun/Pingsan: langsung muntah ke arah penyerang. Hanya satu.'});
 Object.assign(TM,{Sentinel:'Recall AWAL · Alarm pasif (saat Rodent memicu jebakan)',Hacker:'AWAL giliran (kecuali di Markas) · klik Pintu / Terowongan / Jebakan mana pun'});
-const CT={Thief:['Cowboy','Sniper','Rangers','Hookmaster','Arbiter'],Guardian:['Cowboy','Sniper','Rangers','Blackhole','Hypnotist'],Wrestler:['Kitten','Gluttony','Runner','Warper'],Knight:['Runner','Kitten','Cowboy','Gluttony'],Sheriff:['Runner','Cowboy','Gluttony','Kitten'],Hacker:['Maid','Kitten','Sentinel'],Engineer:['Sentinel','Kitten'],Teleporter:['Maid','Warper','Gluttony','Sentinel'],Cleric:['Sniper','Rangers','Warper','Gluttony'],Survivor:['Warper','Gluttony','Sniper'],Soulmancer:['Warper','Gluttony','Arbiter'],Whisperer:['Runner','Hookmaster','Cowboy','Hypnotist'],Rider:['Maid','Hookmaster','Blackhole'],Sweetheart:['Arbiter','Gluttony'],Arbiter:['Cleric','Sheriff','Wrestler','Knight','Hacker','Engineer','Teleporter','Soulmancer','Sweetheart','Whisperer','Guardian'],Sniper:['Rider','Engineer','Hacker','Wrestler','Knight'],Gluttony:['Cleric','Survivor','Soulmancer','Sweetheart','Teleporter'],Warper:['Cleric','Survivor','Soulmancer'],Maid:['Hacker','Teleporter','Rider','Engineer'],Blackhole:['Rider','Guardian','Whisperer'],Hypnotist:['Wrestler','Knight','Sheriff'],Hookmaster:['Rider','Thief','Teleporter'],Cowboy:['Engineer','Cleric','Hacker'],Rangers:['Cleric','Engineer','Hacker','Teleporter'],Runner:['Rider','Teleporter'],Kitten:['Engineer','Teleporter','Hacker'],Sentinel:['Engineer','Hacker','Survivor']},STR={Arbiter:1.5,Gluttony:1,Sniper:1,Cleric:1,Guardian:1,Thief:.5,Hacker:.5,Rangers:.5};
+// Draft pool must match the complete role encyclopedia, not the legacy starter roster.
+ROLES.R=['Thief','Survivor','Cleric','Wrestler','Sheriff','Engineer','Teleporter','Soulmancer','Rider','Guardian','Whisperer','Knight','Hacker','Sweetheart'];
+ROLES.F=['Cowboy','Runner','Sniper','Hypnotist','Hookmaster','Rangers','Blackhole','Gluttony','Warper','Kitten','Maid','Arbiter','Sentinel'];
+const CT={
+  // Rodent roles: values are Feline roles they can meaningfully answer.
+  Thief:['Sniper','Rangers','Hookmaster','Arbiter','Hypnotist'],
+  Guardian:['Cowboy','Sniper','Blackhole','Hypnotist'],
+  Wrestler:['Kitten','Gluttony','Runner','Warper','Cowboy'],
+  Knight:['Runner','Kitten','Cowboy','Gluttony','Sniper'],
+  Sheriff:['Runner','Cowboy','Gluttony','Kitten','Sniper'],
+  Hacker:['Maid','Kitten','Sentinel','Rangers'],
+  Engineer:['Sentinel','Kitten','Maid'],
+  Teleporter:['Maid','Sentinel','Runner'],
+  Cleric:['Sniper','Rangers','Warper'],
+  Survivor:['Sniper','Rangers'],
+  Soulmancer:['Arbiter','Gluttony'],
+  Whisperer:['Runner','Hookmaster','Cowboy','Hypnotist'],
+  Rider:['Maid','Hookmaster','Blackhole'],
+  Sweetheart:['Arbiter','Gluttony'],
+  // Feline roles: values are Rodent roles they directly pressure/counter.
+  Arbiter:['Cleric','Sheriff','Wrestler','Knight','Hacker','Engineer','Teleporter','Soulmancer','Sweetheart','Whisperer','Guardian','Survivor'],
+  Sniper:['Rider','Engineer','Hacker','Wrestler','Knight','Thief','Survivor','Cleric'],
+  Gluttony:['Cleric','Survivor','Soulmancer','Sweetheart','Teleporter','Wrestler','Sheriff','Knight'],
+  Warper:['Cleric','Survivor'],
+  Maid:['Hacker','Teleporter','Rider','Engineer'],
+  Blackhole:['Rider','Guardian','Whisperer'],
+  Hypnotist:['Wrestler','Knight','Sheriff','Thief'],
+  Hookmaster:['Rider','Thief','Teleporter'],
+  Cowboy:['Engineer','Cleric','Hacker'],
+  Rangers:['Cleric','Engineer','Hacker','Teleporter','Guardian','Survivor','Thief'],
+  Runner:['Rider','Teleporter'],
+  Kitten:['Engineer','Teleporter','Hacker'],
+  Sentinel:['Engineer','Hacker','Survivor']
+},STR={Arbiter:1.5,Gluttony:1,Sniper:1,Cleric:1,Guardian:1,Thief:.5,Hacker:.5,Rangers:.5};
 const ROLE_JOB={
   Thief:'carrier',Rider:'carrier',Teleporter:'carrier',
   Survivor:'roamer',Knight:'roamer',Whisperer:'roamer',Soulmancer:'roamer',
   Guardian:'escort',Wrestler:'escort',Cleric:'escort',Sheriff:'escort',Sweetheart:'escort',
   Engineer:'control',Hacker:'control'
 };
+const DRAFT_FELINE_JOB={Cowboy:'chaser',Runner:'chaser',Kitten:'chaser',Sniper:'chaser',Rangers:'chaser',Hookmaster:'disruptor',Hypnotist:'disruptor',Arbiter:'disruptor',Warper:'disruptor',Gluttony:'disruptor',Maid:'observer',Blackhole:'observer',Sentinel:'observer'};
+function draftJob(role){return ROLE_JOB[role]||DRAFT_FELINE_JOB[role]||'chaser'}
 const RODENT_PICK_PRIORITY=[
   ['carrier'],
   ['escort','roamer'],
@@ -3528,7 +3563,7 @@ function soulChoice(k){
   if(typeof drive==='function')drive();
 }
 
-var DFT=null;
+var DFT=null,DRAFT_BRAIN={};
 const DRAFT_HIST_KEY='rvf_draft_recent_v1';
 function getDraftHistory(){
   try{
@@ -3557,23 +3592,99 @@ function recentRolePenalty(roleName){
   });
   return Math.min(2.2,pen);
 }
-function pickBanPotential(x,s,D){
-  const tm=s.k=='p'?s.tm:s.by;
-  const oppTm=tm=='R'?'F':'R';
-  const oppPicked=Object.entries(D.pk).filter(([i])=>(+i<D.r?'R':'F')==oppTm).map(e=>e[1]);
-  const oppPool=ROLES[oppTm].filter(o=>!D.bn[oppTm].includes(o)&&!Object.values(D.pk).includes(o));
-  let pot=0;
-  oppPool.forEach(o=>{
-    if((CT[x]||[]).includes(o))pot+=0.45;
-    if((CT[o]||[]).includes(x))pot+=0.55;
-  });
-  if(oppPicked.length){
-    const matchesOpp=oppPicked.filter(o=>(CT[x]||[]).includes(o)).length;
-    pot+=matchesOpp*0.85;
-  }
-  return pot;
+function draftTeamOfSlot(D,i){return +i<D.r?'R':'F'}
+function draftPicked(D,team){
+  return Object.entries(D.pk||{}).filter(([i])=>draftTeamOfSlot(D,i)===team).map(([,r])=>r);
 }
-
+function draftAvailable(team,D){
+  const used=Object.values(D.pk||{}),banned=D.bn?.[team]||[];
+  return (ROLES[team]||[]).filter(r=>!used.includes(r)&&!banned.includes(r));
+}
+function draftCounterValue(role,target){return (CT[role]||[]).includes(target)}
+function draftRoleUtility(role,team,own,opp,available){
+  let v=(STR[role]||0)*.55-recentRolePenalty(role)*.22;
+  const job=draftJob(role);
+  if(team==='R'){
+    const jobs=own.map(r=>draftJob(r));
+    const counts={carrier:jobs.filter(x=>x==='carrier').length,roamer:jobs.filter(x=>x==='roamer').length,escort:jobs.filter(x=>x==='escort').length,control:jobs.filter(x=>x==='control').length};
+    if(job==='carrier')v+=counts.carrier? -3.5:7.5;
+    if(job==='escort')v+=counts.escort?1.2:4.3;
+    if(job==='roamer')v+=counts.roamer?-.7:3.4;
+    if(job==='control')v+=counts.control?-.8:3.0;
+    if(!counts.escort&&job!=='escort')v+=.8;
+  }else{
+    const jobs=own.map(r=>draftJob(r));
+    const chasers=jobs.filter(x=>x==='chaser').length,dis=jobs.filter(x=>x==='disruptor').length,obs=jobs.filter(x=>x==='observer').length;
+    if(job==='chaser')v+=chasers?-.8:5.2;
+    if(job==='disruptor')v+=dis?-.4:4.2;
+    if(job==='observer')v+=obs?-.4:4.0;
+  }
+  own.forEach(r=>{
+    if((ROLE_SYNERGY[role]||[]).includes(r)||(ROLE_SYNERGY[r]||[]).includes(role))v+=2.5;
+    if(role==='Gluttony'&&['Cleric','Survivor','Soulmancer','Sweetheart','Teleporter'].includes(r))v+=2.0;
+    if(role==='Arbiter'&&['Cleric','Survivor','Soulmancer','Sweetheart','Hacker','Guardian'].includes(r))v+=1.7;
+    if(role==='Rangers'&&r==='Guardian')v+=2.0;
+  });
+  opp.forEach(r=>{
+    if(draftCounterValue(role,r))v+=4.0;
+    if(draftCounterValue(r,role))v-=3.4;
+  });
+  // Reward roles that cover threats likely to appear from the remaining pool.
+  const enemyTeam=team==='R'?'F':'R';
+  const threatPool=draftAvailable(enemyTeam,{pk:{},bn:{R:[],F:[]}});
+  let threat=0,covered=0;
+  threatPool.forEach(e=>{
+    const strength=(STR[e]||0)+1;
+    threat+=strength;
+    if(draftCounterValue(role,e))covered+=strength;
+    if(draftCounterValue(e,role))covered-=strength*.35;
+  });
+  if(threat>0)v+=Math.max(-1.8,Math.min(2.8,covered/threat*5));
+  return v;
+}
+function draftPlanOptions(team,D){
+  const own=draftPicked(D,team),opp=draftPicked(D,team==='R'?'F':'R');
+  const needed=Math.max(0,(team==='R'?D.r:D.f)-own.length);
+  const pool=draftAvailable(team,D);
+  if(!needed||!pool.length)return [own.slice()];
+  const plans=[];
+  const anchors=pool.slice().sort((a,b)=>draftRoleUtility(b,team,own,opp,pool)-draftRoleUtility(a,team,own,opp,pool)).slice(0,Math.min(7,pool.length));
+  anchors.forEach(anchor=>{
+    const plan=own.concat(anchor),left=pool.filter(x=>x!==anchor);
+    while(plan.length<own.length+needed&&left.length){
+      left.sort((a,b)=>draftRoleUtility(b,team,plan,opp,left)-draftRoleUtility(a,team,plan,opp,left));
+      plan.push(left.shift());
+    }
+    if(plan.length===own.length+needed&&!plans.some(q=>q.slice().sort().join('|')===plan.slice().sort().join('|')))plans.push(plan);
+  });
+  return plans.length?plans:[own.concat(pool.slice(0,needed))];
+}
+function draftPlan(team,D){
+  const plans=draftPlanOptions(team,D),opp=draftPicked(D,team==='R'?'F':'R');
+  return plans.map(plan=>({plan,score:plan.reduce((sum,r,i)=>sum+draftRoleUtility(r,team,plan.slice(0,i),opp,draftAvailable(team,D)),0)})).sort((a,b)=>b.score-a.score)[0]?.plan||[];
+}
+function draftBanScore(candidate,banTeam,targetTeam,D,agentId){
+  const plan=draftPlan(banTeam,D),initial=DRAFT_BRAIN?.[banTeam]?.initialPlan||[],backups=DRAFT_BRAIN?.[banTeam]?.plans||[],intent=[...new Set(plan.concat(initial,backups.slice(1,3).flat()))],own=draftPicked(D,banTeam),opp=draftPicked(D,targetTeam);
+  const agent=DRAFT_BRAIN?.[banTeam]?.agents?.[String(agentId)]||null;
+  let score=0;
+  if(agent?.target&&draftCounterValue(candidate,agent.target))score+=6.5;
+  (agent?.alternatives||[]).slice(0,2).forEach((r,i)=>{if(draftCounterValue(candidate,r))score+=2.2/(i+1);});
+  // Main objective: deny roles that directly counter the team's planned picks.
+  intent.forEach((r,i)=>{if(draftCounterValue(candidate,r))score+=(i<own.length?5.5:4.2);});
+  // Also deny strong roles that threaten already revealed teammates.
+  opp.forEach(r=>{if(draftCounterValue(candidate,r))score+=5.0;});
+  // A role already neutralized by our own picked counter is less urgent to ban.
+  const ownCounters=own.filter(r=>draftCounterValue(r,candidate)).length;
+  score-=ownCounters*2.3;
+  // Denial value: consider whether the candidate would fit a strong enemy composition.
+  score+=(STR[candidate]||0)*.8;
+  score-=recentRolePenalty(candidate)*.15;
+  return score;
+}
+function bestBan(pool,banTeam,targetTeam,D,agentId){
+  if(!pool.length)return null;
+  return pool.slice().sort((a,b)=>draftBanScore(b,banTeam,targetTeam,D,agentId)-draftBanScore(a,banTeam,targetTeam,D,agentId)||a.localeCompare(b))[0];
+}
 function normalizeDraftObj(D){
   if(!D)return null;
   const slots={};
@@ -3641,6 +3752,18 @@ function draftStart(){
   const st=[{k:'blind',team:'R'},{k:'blind',team:'F'},{k:'reveal'}];
   seq.forEach(t=>{if(t=='OB')st.push({k:'b',by:'R',tm:'F',w:3,open:1},{k:'b',by:'F',tm:'R',w:r+2,open:1});else st.push({k:'p',tm:t[0],i:+t[1]})});
   DFT=normalizeDraftObj({n,r,f,ai,slots:slotsSnapshot,st,i:0,pk:{},bn:{R:[],F:[]},sl,bl:{R:{},F:{}}});
+  // Each side forms an initial composition plan before the first ban is decided.
+  DRAFT_BRAIN={};
+  ['R','F'].forEach(team=>{
+    const plans=draftPlanOptions(team,DFT),initialPlan=draftPlan(team,DFT),agents={};
+    const first=team==='R'?0:r;
+    const count=team==='R'?r:f;
+    for(let rank=0;rank<count;rank++){
+      const slot=first+rank;
+      agents[String(slot)]={target:initialPlan[rank]||null,alternatives:initialPlan.filter((x,i)=>i!==rank).concat(plans.slice(1,4).flat()).filter((x,i,a)=>x&&a.indexOf(x)===i)};
+    }
+    DRAFT_BRAIN[team]={plans,initialPlan,agents};
+  });
   syncPanelsVisibility();
   draftNext();
 }
@@ -3652,7 +3775,7 @@ function slotName(i){
   const ow=(D.slots&&D.slots[k]&&D.slots[k].ownerName)||(ROOM_SLOTS&&(ROOM_SLOTS[k]||ROOM_SLOTS[i])&&(ROOM_SLOTS[k]||ROOM_SLOTS[i]).ownerName);
   return ow?base+' ('+ow+')':base;
 }
-function bestBlind(pool,T,D){return pool.map(x=>[draftScore(x,{k:'b',by:T,tm:T=='R'?'F':'R'},D),x]).sort((a,b)=>b[0]-a[0])[0][1]}
+function bestBlind(pool,T,D,agentId){return bestBan(pool,T,T==='R'?'F':'R',D,agentId)}
 function buildBlindHTML(T){
   const D=DFT;
   if(!D)return '';
@@ -3691,7 +3814,7 @@ function draftNext(){
   const s=D.st[D.i];
   if(s.k=='blind'){
     const T=s.team,oth=T=='R'?'F':'R';
-    D.sl[T].forEach(i=>{if(isDraftSlotAI(D,i)&&!D.bl[T][String(i)]){const taken=Object.values(D.bl[T]),pool=ROLES[oth].filter(x=>!taken.includes(x));D.bl[T][String(i)]=bestBlind(pool,T,D)}});
+    D.sl[T].forEach(i=>{if(isDraftSlotAI(D,i)&&!D.bl[T][String(i)]){const taken=Object.values(D.bl[T]),pool=ROLES[oth].filter(x=>!taken.includes(x));D.bl[T][String(i)]=bestBlind(pool,T,D,i)}});
     if(D.sl[T].every(i=>isDraftSlotAI(D,i))){D.i++;return draftNext()}
     blindUI(T);if(window.HOSTING)bcastDraft();return;
   }
@@ -3705,7 +3828,7 @@ function draftNext(){
     if(window.HOSTING)bcastDraft();return;
   }
   const pool=ROLES[s.tm].filter(x=>!D.bn[s.tm].includes(x)&&!Object.values(D.pk).includes(x)),who=draftSlotOwner(D,s);
-  if(isDraftSlotAI(D,who))return draftDo(bestPick(pool,s,D));
+  if(isDraftSlotAI(D,who)){const choice=s.k==='p'?bestPick(pool,s,D,who):bestBan(pool,s.by,s.tm,D,who);if(choice)return draftDo(choice);return draftEnd();}
   const mineTurn=!ONLINE||seatMatches(who);
   $('draft').innerHTML='<b>Draft Pick ('+(D.i+1)+'/'+D.st.length+')</b><br>'+(s.k=='p'?slotName(who)+' memilih peran':slotName(who)+' mem-BAN 1 peran '+(s.tm=='R'?'Rodent':'Feline')+' (terbuka)')
     +(mineTurn?'<div style="margin:6px 0">'+pool.map(x=>'<button type="button" onclick="draftDo(\''+x+'\')">'+x+'</button>').join(' ')+'</div>':'<div style="margin:6px 0"><i>Menunggu '+slotName(who)+'…</i></div>')
@@ -3736,43 +3859,30 @@ function rodentPickSlotStep(D){
   const rodentPicksSoFar=D.st.slice(0,D.i).filter(st=>st.k=='p'&&st.tm=='R').length;
   return Math.min(rodentPicksSoFar,RODENT_PICK_PRIORITY.length-1);
 }
-function draftScore(x,s,D){
-  const tm=s.k=='p'?s.tm:s.by;
-  const mine=Object.entries(D.pk).filter(([i])=>(+i<D.r?'R':'F')==tm).map(e=>e[1]);
-  const opp=Object.entries(D.pk).filter(([i])=>(+i<D.r?'R':'F')!=tm).map(e=>e[1]);
-  const pot=pickBanPotential(x,s,D);
-  const histPen=recentRolePenalty(x);
-  let v=(Math.random()-.25)*0.85;
-  if(s.k=='p'){
-    opp.forEach(o=>{if((CT[x]||[]).includes(o))v+=2.1;if((CT[o]||[]).includes(x))v-=1.8});
-    v+=pot*0.5-histPen*0.75;
-    if(tm=='R'){
-      mine.forEach(m=>{if((ROLE_SYNERGY[x]||[]).includes(m)||(ROLE_SYNERGY[m]||[]).includes(x))v+=1.4});
-      const job=ROLE_JOB[x];
-      const pickIdx=rodentPickSlotStep(D);
-      const prioList=RODENT_PICK_PRIORITY[pickIdx]||['escort'];
-      const prioRank=prioList.indexOf(job);
-      const countJob=mine.filter(m=>ROLE_JOB[m]==job).length;
-      const countRoam=mine.filter(m=>ROLE_JOB[m]=='roamer').length;
-      const countCtrl=mine.filter(m=>ROLE_JOB[m]=='control').length;
-
-      if(prioRank===0)v+=6.5;
-      else if(prioRank===1)v+=4.2;
-      else v-=3.2;
-
-      if(job=='roamer'&&countRoam>=2)v-=5.5;
-      if(job=='control'&&countCtrl>=2)v-=5.5;
-      if(job=='carrier'&&countJob>=1&&pickIdx>=1)v-=2.2;
-    }
-    v+=(STR[x]||0)*0.65;
-  }else{
-    mine.forEach(m=>{if((CT[x]||[]).includes(m))v+=2.1;if((CT[m]||[]).includes(x))v-=0.8});
-    v+=pot*0.75-histPen*0.6;
-    v+=(STR[x]||0)*0.85;
+function draftScore(x,s,D,agentId){
+  if(s.k==='p'){
+    const team=s.tm,own=draftPicked(D,team),opp=draftPicked(D,team==='R'?'F':'R');
+    const agent=DRAFT_BRAIN?.[team]?.agents?.[String(agentId)]||null;
+    const plan=draftPlan(team,D),rank=plan.indexOf(x);
+    let v=draftRoleUtility(x,team,own,opp,draftAvailable(team,D));
+    if(rank===0)v+=5.0;else if(rank>0)v+=Math.max(0,2.4-rank*.45);
+    if(agent?.target===x)v+=7.0;
+    else if((agent?.alternatives||[]).includes(x))v+=1.8;
+    // Deny a high-value role to the opponent when it is their likely next pick.
+    const enemyTeam=team==='R'?'F':'R',enemyPlan=draftPlan(enemyTeam,D);
+    if(enemyPlan.includes(x))v+=2.2;
+    return v;
   }
-  return v;
+  return draftBanScore(x,s.by,s.tm,D,agentId);
 }
-function bestPick(pool,s,D){return pool.map(x=>[draftScore(x,s,D),x]).sort((a,b)=>b[0]-a[0])[0][1]}
+function bestPick(pool,s,D,agentId){
+  if(!pool.length)return null;
+  const plan=draftPlan(s.tm,D),agent=DRAFT_BRAIN?.[s.tm]?.agents?.[String(agentId)]||null;
+  if(agent?.target&&pool.includes(agent.target)&&plan.includes(agent.target))return agent.target;
+  const preferred=plan.find(r=>pool.includes(r));
+  if(preferred)return preferred;
+  return pool.slice().sort((a,b)=>draftScore(b,s,D,agentId)-draftScore(a,s,D,agentId)||a.localeCompare(b))[0];
+}
 function draftDo(x,actorId){
   const pid=actorId||PEER_ID;
   if(window.MIRROR){sendCmd({t:'dpick',x});return}
