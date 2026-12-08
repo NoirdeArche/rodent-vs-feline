@@ -114,28 +114,28 @@ const atBase=p=>p.team=='R'&&p.x==RB[0]&&p.y==RB[1];
 const MAPS=[{G,TR,CK,KY,DR},{G:["#########################","#.......................#","#.####.#####.#####.####.#","#.####.#####.TTTTT.####.#","#.####.#####.#####.####.#","#.####.#####.#####.####.#","#.......................#","#.#T##.#####.#####.####.#","#.#T##.#####.#####.####.#","#.#T##.#####.#####.####.#","#.#T##.#####.#####.####.#","#.#T##.#####.#####.####.#","............F............","#.####.#####.#####.##T#.#","#.####.#####.#####.##T#.#","#.####.#####.#####.##T#.#","#.####.#####.#####.##T#.#","#.####.#####.#####.##T#.#","#.......................#","#.####.#####.#####.####.#","#.####.#####.#####.####.#","#.####.TTTTT.#####.####.#","#.####.#####.#####.###R.#","#.......................#","#########################"],TR:[[6,3],[18,3],[12,5],[12,19],[3,18],[21,6],[9,12],[15,12],[6,21]],CK:[[0,12],[24,12]],KY:[[3,9],[12,20]],DR:[[1,12],[23,12]]}];
 function setMap(i){const m=MAPS[i];G=m.G;TR=m.TR;CK=m.CK;KY=m.KY;DR=m.DR;RB=find('R');FB=find('F')}
 let S=null,timer=null;
-const ADAPTIVE_KEY='rvf_adaptive_v2';
+const ADAPTIVE_KEY='rvf_adaptive_v3';
 let ADAPTIVE_ENABLED=true;
-let ADAPTIVE={v:2,matches:0,cuts:0,captures:0,tunnelCaptures:0,maidKittenTunnelCaptures:0,tiles:{},humanMoves:0,humanTiles:{R:{},F:{}},humanRecent:[],recent:[]};
+let ADAPTIVE={v:2,matches:0,cuts:0,captures:0,tunnelCaptures:0,maidKittenTunnelCaptures:0,tiles:{},humanMoves:0,humanTiles:{R:{},F:{}},humanRecent:[],recent:[],opponentModel:{predictions:0,surprises:0,hypotheses:{strategy:1,bait:1,diversion:1,adaptation:1,blunder:1,random:1},lastPrediction:null}};
 let ADAPTIVE_MATCH={cuts:0,captures:0,tunnelCaptures:0,maidKittenTunnelCaptures:0,rollouts:0,rolloutMs:0,budgetStops:0};
 let ADAPTIVE_CUT_KEYS=new Set();
 function loadAdaptive(){
   try{
     const raw=window.localStorage&&localStorage.getItem(ADAPTIVE_KEY);
-    const legacy=window.localStorage&&localStorage.getItem('rvf_adaptive_v1');
+    const legacy=(window.localStorage&&(localStorage.getItem('rvf_adaptive_v2')||localStorage.getItem('rvf_adaptive_v1')));
     if(!raw&&!legacy)return;
     const v=JSON.parse(raw||legacy);
-    if(!v||typeof v!=='object'||![1,2].includes(v.v))return;
-    ADAPTIVE={v:2,matches:Math.max(0,Math.min(100000,+v.matches||0)),cuts:Math.max(0,Math.min(100000,+v.cuts||0)),captures:Math.max(0,Math.min(100000,+v.captures||0)),tunnelCaptures:Math.max(0,Math.min(100000,+v.tunnelCaptures||0)),maidKittenTunnelCaptures:Math.max(0,Math.min(100000,+v.maidKittenTunnelCaptures||0)),tiles:{},humanMoves:Math.max(0,Math.min(1000000,+v.humanMoves||0)),humanTiles:{R:{},F:{}},humanRecent:Array.isArray(v.humanRecent)?v.humanRecent.slice(-40):[],recent:Array.isArray(v.recent)?v.recent.slice(-12):[]};
+    if(!v||typeof v!=='object'||![1,2,3].includes(v.v))return;
+    ADAPTIVE={v:2,matches:Math.max(0,Math.min(100000,+v.matches||0)),cuts:Math.max(0,Math.min(100000,+v.cuts||0)),captures:Math.max(0,Math.min(100000,+v.captures||0)),tunnelCaptures:Math.max(0,Math.min(100000,+v.tunnelCaptures||0)),maidKittenTunnelCaptures:Math.max(0,Math.min(100000,+v.maidKittenTunnelCaptures||0)),tiles:{},humanMoves:Math.max(0,Math.min(1000000,+v.humanMoves||0)),humanTiles:{R:{},F:{}},humanRecent:Array.isArray(v.humanRecent)?v.humanRecent.slice(-40):[],recent:Array.isArray(v.recent)?v.recent.slice(-12):[],opponentModel:(v.opponentModel&&typeof v.opponentModel==='object')?v.opponentModel:{predictions:0,surprises:0,hypotheses:{strategy:1,bait:1,diversion:1,adaptation:1,blunder:1,random:1},lastPrediction:null}};
     if(v.tiles&&typeof v.tiles==='object')Object.keys(v.tiles).slice(0,80).forEach(k=>{const n=+v.tiles[k];if(/^\d+,\d+$/.test(k)&&Number.isFinite(n))ADAPTIVE.tiles[k]=Math.max(0,Math.min(30,n))});
     ['R','F'].forEach(team=>{const src=v.humanTiles&&v.humanTiles[team];if(src&&typeof src==='object')Object.keys(src).slice(0,100).forEach(k=>{const n=+src[k];if(/^\d+,\d+$/.test(k)&&Number.isFinite(n))ADAPTIVE.humanTiles[team][k]=Math.max(0,Math.min(40,n))})});
     if(!raw)saveAdaptive();
-  }catch(e){ADAPTIVE={v:2,matches:0,cuts:0,captures:0,tunnelCaptures:0,maidKittenTunnelCaptures:0,tiles:{},humanMoves:0,humanTiles:{R:{},F:{}},humanRecent:[],recent:[]}}
+  }catch(e){ADAPTIVE={v:2,matches:0,cuts:0,captures:0,tunnelCaptures:0,maidKittenTunnelCaptures:0,tiles:{},humanMoves:0,humanTiles:{R:{},F:{}},humanRecent:[],recent:[],opponentModel:{predictions:0,surprises:0,hypotheses:{strategy:1,bait:1,diversion:1,adaptation:1,blunder:1,random:1},lastPrediction:null}}}
 }
 function saveAdaptive(){
   try{if(!window.localStorage)return false;const compact={...ADAPTIVE,tiles:Object.fromEntries(Object.entries(ADAPTIVE.tiles).sort((a,b)=>b[1]-a[1]).slice(0,60)),humanTiles:{R:Object.fromEntries(Object.entries(ADAPTIVE.humanTiles.R||{}).sort((a,b)=>b[1]-a[1]).slice(0,60)),F:Object.fromEntries(Object.entries(ADAPTIVE.humanTiles.F||{}).sort((a,b)=>b[1]-a[1]).slice(0,60))},humanRecent:ADAPTIVE.humanRecent.slice(-40),recent:ADAPTIVE.recent.slice(-10)};localStorage.setItem(ADAPTIVE_KEY,JSON.stringify(compact));return true}catch(e){return false}
 }
-function refreshAdaptiveStatus(){const el=$('adaptiveStatus');if(el)el.textContent=(ADAPTIVE_ENABLED?'Aktif':'Nonaktif')+' · match '+ADAPTIVE.matches+' · gerak manusia dipelajari '+ADAPTIVE.humanMoves+' · pemotongan rute '+ADAPTIVE.cuts+' · tangkapan '+ADAPTIVE.captures+' (terowongan '+ADAPTIVE.tunnelCaptures+', Maid/Kitten '+ADAPTIVE.maidKittenTunnelCaptures+'). '+(ADAPTIVE_ENABLED?'Pola manusia memberi bobot kecil, bukan kepastian.':'Bobot dasar digunakan.')}
+function refreshAdaptiveStatus(){const el=$('adaptiveStatus');if(el)el.textContent=(ADAPTIVE_ENABLED?'Aktif':'Nonaktif')+' · match '+ADAPTIVE.matches+' · gerak manusia dipelajari '+ADAPTIVE.humanMoves+' · pemotongan rute '+ADAPTIVE.cuts+' · tangkapan '+ADAPTIVE.captures+' (terowongan '+ADAPTIVE.tunnelCaptures+', Maid/Kitten '+ADAPTIVE.maidKittenTunnelCaptures+') · prediksi '+(ADAPTIVE.opponentModel?.predictions||0)+' · kejutan '+(ADAPTIVE.opponentModel?.surprises||0)+'. '+(ADAPTIVE_ENABLED?'Hipotesis lawan diperbarui bertahap, bukan dianggap pasti.':'Bobot dasar digunakan.')}
 function setAdaptiveEnabled(on){ADAPTIVE_ENABLED=!!on;refreshAdaptiveStatus()}
 function adaptiveRecord(type,x,y,extra={}){
   if(!ADAPTIVE_ENABLED)return;
@@ -153,8 +153,16 @@ function adaptiveTilePenalty(x,y){
   const n=ADAPTIVE.tiles[x+','+y]||0;
   return Math.min(1.15,n*0.075);
 }
+function adaptivePredictHumanMove(p,from,to){
+  const model=ADAPTIVE.opponentModel||(ADAPTIVE.opponentModel={predictions:0,surprises:0,hypotheses:{strategy:1,bait:1,diversion:1,adaptation:1,blunder:1,random:1},lastPrediction:null});
+  const recent=ADAPTIVE.humanRecent||[],same=recent.filter(m=>m.team===p.team&&m.role===(p.role||'')).slice(-12);
+  let predicted=null,confidence=0;
+  if(same.length>=3){const counts={};for(let i=1;i<same.length;i++){const a=same[i-1],b=same[i];if(a.to&&b.to){const k=b.to[0]+','+b.to[1];counts[k]=(counts[k]||0)+1;}}const ranked=Object.entries(counts).sort((a,b)=>b[1]-a[1]);if(ranked.length){predicted=ranked[0][0].split(',').map(Number);confidence=ranked[0][1]/Math.max(1,same.length-1);}}
+  if(predicted){model.predictions=(model.predictions||0)+1;const hit=predicted[0]===to.x&&predicted[1]===to.y;if(!hit){model.surprises=(model.surprises||0)+1;const h=model.hypotheses||(model.hypotheses={strategy:1,bait:1,diversion:1,adaptation:1,blunder:1,random:1});const moved=Math.abs(to.x-from.x)+Math.abs(to.y-from.y);const oldDist=Math.abs(predicted[0]-from.x)+Math.abs(predicted[1]-from.y);const goal=S&&S.P?S.P.filter(q=>q.team!=='R'&&q.team!=='F'&&false):[];const humanTeam=p.team;const enemy=(S&&S.P||[]).filter(q=>q.team!==humanTeam&&!q.done&&!q.pg);const nearestThreat=enemy.reduce((v,q)=>Math.min(v,Math.abs(q.x-to.x)+Math.abs(q.y-to.y)),99);const towardPattern=confidence>=.45;h.strategy=Math.min(20,(h.strategy||1)+(towardPattern&&moved>0?0.35:0.1));h.bait=Math.min(20,(h.bait||1)+(nearestThreat<=3?0.55:0.08));h.diversion=Math.min(20,(h.diversion||1)+(nearestThreat>5&&moved>1?0.35:0.08));h.adaptation=Math.min(20,(h.adaptation||1)+(model.surprises>1?0.3:0.05));h.blunder=Math.min(20,(h.blunder||1)+(nearestThreat<=2&&moved===0?0.4:0.05));h.random=Math.min(20,(h.random||1)+(confidence<.25?0.3:0.04));model.lastPrediction={team:p.team,role:p.role||'',expected:predicted,actual:[to.x,to.y],confidence,round:S?.round||0};}else model.lastPrediction=null;}
+}
 function adaptiveRecordHumanMove(p,from,to){
   if(!ADAPTIVE_ENABLED||!p||p.ai||!from||!to||!['R','F'].includes(p.team))return;
+  adaptivePredictHumanMove(p,from,to);
   const key=to.x+','+to.y,team=p.team;
   ADAPTIVE.humanMoves=Math.min(1000000,(ADAPTIVE.humanMoves||0)+1);
   ADAPTIVE.humanTiles=ADAPTIVE.humanTiles||{R:{},F:{}};
@@ -804,6 +812,16 @@ const cp=()=>S.P[S.cur];
 // STAGE 6B — STRUCTURED MATCH DIAGNOSTICS
 // Export dari Console: downloadRVFDiagnostics() / getRVFDiagnostics()
 // ============================================================
+function rvfTurnPositionSnapshot(){
+ if(!S)return null;
+ const players=(S.P||[]).map(p=>({id:p.id,name:p.name,team:p.team,role:p.role,x:p.x,y:p.y,active:!p.done&&!p.pg&&!p.inb,stun:p.stun||0,cake:!!p.cake,key:!!p.key}));
+ return {round:S.round,turn:S.cur,phase:S.phase,actor:cp()?.name||null,players,
+  felines:players.filter(p=>p.team==='F'),rodents:players.filter(p=>p.team==='R'),
+  cakeHeld:players.some(p=>p.team==='R'&&p.cake),delivered:S.delivered,need:S.need,
+  portal:S.portal?.c?.map(c=>c.slice())||null,portalOwner:S.portal?.by?.name||null,
+  keys:(S.keys||[]).map(k=>({x:k.x,y:k.y,t:k.t})),cakes:(S.cakes||[]).map(c=>({x:c.x,y:c.y,t:c.t})),
+  doors:(S.doors||[]).map(d=>({x:d.x,y:d.y,open:!!d.o}))};
+}
 function rvfDiagSnapshot(){
  if(!S)return null;
  const statusKeys=['stun','pg','done','inb','seal','sb','sw','imm','ctl','cake','key','bp','cd','cd2','buff','cargo','gs','stall','portal'];
@@ -936,6 +954,7 @@ function analyzePublishedRoutesForSupport(body,taskInfo){
 
 function endTurn(){
   if(!S)return;
+  rvfDiag('TURN_END_POSITION_SNAPSHOT',{actor:cp()?.name||null},rvfTurnPositionSnapshot());
   // Umumkan rute berikutnya sebelum aktor berganti agar Engineer/Hacker/Teleporter
   // dapat menilai lintasan ini pada giliran mereka sendiri.
   refreshTeamRoutePlans('TURN_BOUNDARY');
@@ -978,6 +997,7 @@ function startTurn(){
   const p=cp();
   if(!p){S.cur=(S.cur+1)%S.P.length;return false;}
   S.last=null;S.bonus=false;S.bonusUsed=false;S.cut=false;S.steps=0;S.phase='roll';
+  rvfDiag('TURN_START_POSITION_SNAPSHOT',{actor:p.name,actorId:p.id,team:p.team,role:p.role},rvfTurnPositionSnapshot());
   if(p.role==='Hacker'){S.hackerTurnStart={id:p.id,x:p.x,y:p.y,inTunnel:ch(p.x,p.y)==='T',round:S.round};S.hackerEmergencyMoveThisTurn=false;S.hackerEscapePlan=S.hackerEscapePlan||{};delete S.hackerEscapePlan[String(p.id)];}
   bsync();
   if(p.sb&&!S.posTurn){
@@ -1168,13 +1188,13 @@ function acts(p){if(p.pg||p.stun>0||(p.inb&&p.role!='Engineer')||p.seal)return[]
  if(R=='Sniper'&&!S.used)L(24).filter(E).forEach(t=>P('a','🎯 Tembak '+t.name,()=>{let d=rnd(6);if(d<5&&p.hh){p.hh=false;const d2=rnd(6);log('🎯 Happy Hunting: reroll '+d+' → '+d2);d=d2}if(d>=5&&!evade(t,p)){p.hh=true;t.pg=true;log('🎯 '+t.name+' Pingsan! ('+d+')');if(S.sn){S.used=true;S.first=false;endTurn()}else S.sn=1}else{log('🎯 Meleset ('+d+'), jalan 2 langkah');S.used=true;S.first=false;S.steps=2;S.roll=2;S.phase='move';S.last=null;S.bonusUsed=true}}));
  if(R=='Hypnotist'&&p.cd==0){const T=reach(p,10,true).filter(t=>!t.done&&!t.pg&&!t.inb);if(T.length)P('a','🌀 Hipnotis ('+T.length+' target)',()=>{p.cd=3;const bad=T.filter(t=>rr(t)<=3&&!evade(t,p,1));if(!bad.length)return log('Hipnotis: tidak ada target gagal.');log('Hipnotis: '+bad.length+' target gagal');if(bad.length==1||p.ai)pickCtl(p,bad[0]);else{S.cpick={by:p,list:bad};S.phase='cpick'}})}
  if(R=='Hookmaster'&&p.cd==0){const g={};L(6).filter(t=>!t.done&&!t.pg&&!t.inb).forEach(t=>(g[Math.sign(t.x-p.x)+','+Math.sign(t.y-p.y)]??=[]).push(t));Object.values(g).forEach(T=>P('e','🪝 Kait '+T.map(t=>t.name),()=>{p.cd=2;const r=T.map(t=>[rr(t),t]).filter(a=>a[0]<=4&&!(a[1].team==='R'&&evade(a[1],p,1))).sort((a,b)=>a[0]-b[0]);log('🪝 Hook: '+r.length+' gagal');if(r[0])pull(r[0][1],p,rnd(6))}))}
- if(R=='Whisperer'&&p.cd==0){const T=reach(p,8+(p.buff==1?1:0),true).filter(t=>t.team=='F'&&!t.done&&!t.pg&&!t.inb);if(T.length)P('k','🗣 Whisper ('+T.length+' Feline)',()=>{p.cd=3;const bad=T.filter(t=>rnd(6)<=4),d=rnd(6);log('🗣 Whisper: '+bad.length+' gagal, digerakkan '+d);if(!bad.length)return;if(p.ai)bad.forEach(t=>pull(t,p,d,1));else{S.grp={list:bad,n:d,sp:S.phase};S.phase='grp'}})}
+ if(R=='Whisperer'&&p.cd==0){const T=reach(p,8+(p.buff==1?1:0),true).filter(t=>t.team=='F'&&!t.done&&!t.pg&&!t.inb);if(T.length)P('k','🗣 Whisper ('+T.length+' Feline)',()=>{p.cd=3;const bad=T.filter(t=>rnd(6)<=4),d=rnd(6);log('🗣 Whisper: '+bad.length+' gagal, digerakkan '+d);if(!bad.length)return;if(p.ai)whispererStrategicShift(bad,p,d);else{S.grp={list:bad,n:d,sp:S.phase};S.phase='grp'}})}
  if(R=='Knight'&&!S.kn&&L(2).every(t=>!E(t))){reach(p,1+(p.buff==1),false).filter(t=>t.team=='F').forEach(t=>P('k','⚔ Sword '+t.name,()=>{S.kn=1;const d=ab(p,x=>x<=3);if(d<=3){inflict(t,p,2);log('⚔ '+t.name+' Super Stun ('+d+')')}else log('⚔ Sword meleset ('+d+')')}));L(5+(p.buff==5?1:0)).filter(t=>t.team=='F').forEach(t=>P('k','🏹 Bow '+t.name,()=>{S.kn=1;const d=ab(p,x=>x>=5);if(d>=5){inflict(t,p,1);log('🏹 '+t.name+' Stun ('+d+')')}else log('🏹 Bow meleset ('+d+')')}))}
  if(R=='Blackhole'&&p.cd==0){if(p.ai){const cells=blackholeCells(p);let b=null,bn=0;for(const [x,y] of cells){const n=S.P.filter(t=>t!==p&&!t.inb&&!t.done&&Math.abs(t.x-x)+Math.abs(t.y-y)<=1).length;if(n>bn){bn=n;b=[x,y]}}if(b)P('e','🕳 Devour',()=>devour(p,b[0],b[1]))}else P('e','🕳 Devour: pilih kotak (klik peta)',()=>{S.pick='bh'})}
- if(R=='Teleporter'&&p.cd==0&&p.ai&&(!S.portal||portalOwner(S.portal.by)===p)){const pr=aiPortal(p);if(pr)P('e','🌀 '+(S.portal?'Ganti Portal':'Portal'),()=>{const replacing=!!S.portal;S.portal={by:p,c:pr,createdRound:S.round};p.cd=4-(p.buff==4?1:0);log('🌀 '+p.name+(replacing?' mengganti Portal lama dengan pasangan baru.':' memasang Portal baru.'));portalRescue()})}
+ if(R=='Teleporter'&&p.cd==0&&p.ai&&(!S.portal||portalOwner(S.portal.by)===p)){const pr=aiPortal(p);if(pr)P('e','🌀 '+(S.portal?'Ganti Portal':'Portal'),()=>{const replacing=!!S.portal;const rawPortal=assignRodentTasks(),goalsPortal=portalStrategicGoals(p,rawPortal);const normalPortal=portalForwardDistance(p,goalsPortal);const exitPortal=pr[1];const afterPortal=portalForwardDistance(p,goalsPortal,exitPortal[0],exitPortal[1]);rvfDiag('TELEPORTER_PORTAL_PLACED',{teleporter:p.name,teleporterId:p.id,entry:pr[0],exit:pr[1],task:rawPortal.task?.[p.id]||null,goals:goalsPortal,normalCost:normalPortal,afterExitCost:afterPortal,saving:normalPortal-(1+afterPortal),teamCakeHeld:!!rawPortal.cakeHeld||S.P.some(r=>r.team==='R'&&r.cake&&!r.pg&&!r.done),delivered:S.delivered},rvfTurnPositionSnapshot());S.portal={by:p,c:pr,createdRound:S.round};p.cd=4-(p.buff==4?1:0);log('🌀 '+p.name+(replacing?' mengganti Portal lama dengan pasangan baru.':' memasang Portal baru.'));portalRescue()})}
  if(R=='Rangers'){p.ar=Math.max(0,Math.min(3,Number.isFinite(p.ar)?p.ar:3));p.hits=p.hits||{};if(p.ar>0)L(6).filter(E).forEach(t=>{P('a','🏹 Panah → '+t.name+' (sisa '+p.ar+', kena '+(p.hits[t.id]||0)+'x)',()=>shoot(p,t,1));if(p.ar>1)P('a','🏹 Semua panah → '+t.name,()=>shoot(p,t,p.ar))})}
  if(R=='Teleporter'&&p.cd==0&&!p.ai)P('e','🌀 Buat Portal (pilih Portal 2)',()=>{const host=portalOwner(p);S.pt1=[host.x,host.y];S.pick='pt2';log('🌀 Portal 1 ditetapkan di kotak Teleporter. Pilih kotak Portal 2 (maksimal 10 kotak di depan).')});
- if(p.team=='R'&&S.portal){const i=S.portal.c.findIndex(c=>c[0]==p.x&&c[1]==p.y);const portalTask=p.ai?(assignRodentTasks().task[p.id]||'') : '';if(i>=0&&(!p.ai||tpGood(p,S.portal.c[1-i])||tpImmediateUseful(p,S.portal.c[1-i])||tpEmergencyCakeReturn(p,S.portal.c[1-i]))&&(!p.ai||hackerPortalAllowed(p,portalTask)))P('k','🌀 Teleport',()=>{const c=S.portal.c[1-i],from=[p.x,p.y];p.x=c[0];p.y=c[1];(p.cargo||[]).forEach(g=>{g.x=c[0];g.y=c[1]});S.portal.by.cd=4-(S.portal.by.buff==4?1:0);{const C=ensureBrainComms();if(C){brainDebugLog('PORTAL_USED',{player:p.name,playerId:p.id,from,to:c,primaryId:C.portalPlan?.primaryId||null});C.portalOrders={};C.portalPlan=null;C.portalBroadcastKey=null;}}S.portal=null;pickup(p);log('🌀 '+p.name+' berteleportasi.')})}
+ if(p.team=='R'&&S.portal){const i=S.portal.c.findIndex(c=>c[0]==p.x&&c[1]==p.y);const portalTask=p.ai?(assignRodentTasks().task[p.id]||'') : '';if(i>=0&&(!p.ai||tpGood(p,S.portal.c[1-i])||tpImmediateUseful(p,S.portal.c[1-i])||tpEmergencyCakeReturn(p,S.portal.c[1-i]))&&(!p.ai||hackerPortalAllowed(p,portalTask)))P('k','🌀 Teleport',()=>{const c=S.portal.c[1-i],from=[p.x,p.y];p.x=c[0];p.y=c[1];(p.cargo||[]).forEach(g=>{g.x=c[0];g.y=c[1]});S.portal.by.cd=4-(S.portal.by.buff==4?1:0);{const C=ensureBrainComms();if(C){rvfDiag('TELEPORTER_PORTAL_USED',{player:p.name,playerId:p.id,from,to:c,primaryId:C.portalPlan?.primaryId||null,task:assignRodentTasks().task?.[p.id]||null,goals:portalStrategicGoals(p)});brainDebugLog('PORTAL_USED',{player:p.name,playerId:p.id,from,to:c,primaryId:C.portalPlan?.primaryId||null});C.portalOrders={};C.portalPlan=null;C.portalBroadcastKey=null;}}S.portal=null;pickup(p);log('🌀 '+p.name+' berteleportasi.')})}
  if(R=='Hacker'&&!S.used&&!atBase(p)&&!p.ai)P('a','💻 Retas (klik peta)',()=>{S.pick='hack'});
  if(R=='Hacker'&&!S.used&&!atBase(p)&&p.ai&&hkAI(p)&&S.phase=='roll'){
   const turnStart=S.hackerTurnStart;
@@ -1184,7 +1204,7 @@ function acts(p){if(p.pg||p.stun>0||(p.inb&&p.role!='Engineer')||p.seal)return[]
    // dice checks, logs, state mutations and end-turn handling go through hackAt().
    S.doors.filter(d=>!d.o).forEach(d=>P('a','💻 Retas Pintu ('+d.x+','+d.y+')',()=>hackAt(p,d.x,d.y)));
    for(const [x,y] of TR){
-    if(!hackable(p).some(t=>t[0]===x&&t[1]===y)||(S.off||[]).includes(x+','+y))continue;
+    if(!hackable(p).some(t=>t[0]===x&&t[1]===y)||(S.off||[]).includes(x+','+y)||!hackerTrapShouldHackNow(p,x,y))continue;
     P('a','💻 Retas Jebakan ('+x+','+y+')',()=>hackAt(p,x,y));
    }
    if(ch(p.x,p.y)==='T'){
@@ -1313,6 +1333,25 @@ function reach(p,n,tun){
   );
 }
 
+function whispererStrategicShift(group,origin,steps){
+  if(!group||!group.length)return;
+  const rods=S.P.filter(r=>r.team==='R'&&!r.done&&!r.pg&&!r.inb);
+  const carriers=rods.filter(r=>r.cake);
+  const targets=[];
+  for(const r of carriers)targets.push({x:r.x,y:r.y,w:9,kind:'carrier'});
+  if(S.delivered<S.need)for(const c of S.cakes.filter(c=>!c.t))targets.push({x:c.x,y:c.y,w:5,kind:'cake'});
+  for(const d of S.doors.filter(d=>!d.o))targets.push({x:d.x,y:d.y,w:3,kind:'door'});
+  for(const k of S.keys.filter(k=>!k.t))targets.push({x:k.x,y:k.y,w:2.5,kind:'key'});
+  targets.push({x:RB[0],y:RB[1],w:carriers.length?8:2,kind:'base'});
+  const dirs=DIRS.map(([dx,dy])=>({dx,dy}));
+  const scoreDir=dir=>{let score=0;for(const f of group){let x=f.x,y=f.y;for(let i=0;i<steps;i++){const nx=x+dir.dx,ny=y+dir.dy;if(!passable(f,nx,ny))break;x=nx;y=ny;}for(const t of targets){const before=Math.abs(f.x-t.x)+Math.abs(f.y-t.y),after=Math.abs(x-t.x)+Math.abs(y-t.y);const proximity=Math.max(0,12-after);score+=t.w*(before-after)*1.7;score-=t.w*proximity*.12;}for(const r of rods){const before=Math.abs(f.x-r.x)+Math.abs(f.y-r.y),after=Math.abs(x-r.x)+Math.abs(y-r.y);if(r.cake)score+=(after-before)*1.1;}}
+    // Prefer to push the group away from the Whisperer and avoid funneling them onto the Rodent's objective line.
+    for(const f of group){let x=f.x,y=f.y;for(let i=0;i<steps;i++){const nx=x+dir.dx,ny=y+dir.dy;if(!passable(f,nx,ny))break;x=nx;y=ny;}const oldD=Math.abs(f.x-origin.x)+Math.abs(f.y-origin.y),newD=Math.abs(x-origin.x)+Math.abs(y-origin.y);score+=(newD-oldD)*.7;}
+    return score;};
+  const chosen=dirs.map(d=>({d,s:scoreDir(d)})).sort((a,b)=>b.s-a.s)[0]?.d;if(!chosen)return;
+  for(const f of group){for(let i=0;i<steps;i++){const nx=f.x+chosen.dx,ny=f.y+chosen.dy;if(!passable(f,nx,ny))break;f.x=nx;f.y=ny;}log('➡ '+f.name+' digeser Whisperer menjauhi jalur objektif Rodent.');}
+  brainDebugLog('WHISPERER_OBJECTIVE_DISPLACEMENT',{whisperer:origin.name,targets:targets.map(t=>({kind:t.kind,x:t.x,y:t.y})),direction:[chosen.dx,chosen.dy],group:group.map(f=>({id:f.id,position:[f.x,f.y]}))});
+}
 function pull(t,f,n,aw){const D=bfs([[f.x,f.y]],t),s=aw?-1:1;for(let i=0;i<n;i++){if(!aw&&t.x==f.x&&t.y==f.y)break;const m=DIRS.map(([a,b])=>({x:t.x+a,y:t.y+b})).filter(m=>passable(t,m.x,m.y)&&D[m.y][m.x]<1e9).sort((a,b)=>s*(D[a.y][a.x]-D[b.y][b.x]))[0];if(!m||s*(D[m.y][m.x]-D[t.y][t.x])>=0)break;t.x=m.x;t.y=m.y}
  log('➡ '+t.name+(aw?' terdorong menjauhi ':' ditarik ke arah ')+f.name);if(!aw&&t.x==f.x&&t.y==f.y)capture(f)}
 function blackholeCells(p){const out=[],D=dmap(p,8,true);for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(D[y][x]>0&&D[y][x]<=8)out.push([x,y]);return out}
@@ -1702,9 +1741,12 @@ function aiPortal(p){
   if(!candidates.length)return null;
 
   const availCakes=S.cakes.filter(k=>!k.t).map(k=>[k.x,k.y]);
-  const wantCake=!host.cake&&availCakes.length;
+  const teamCakeHeld=S.P.some(r=>r.team==='R'&&r.cake&&!r.pg&&!r.done);
+  const wantCake=!host.cake&&!teamCakeHeld&&S.delivered<S.need&&availCakes.length;
   const DcCake=wantCake?bfs(availCakes,host):null;
-  const strategicGoals=portalStrategicGoals(host,assignRodentTasks());
+  const portalTaskState=assignRodentTasks();
+  const strategicGoals=portalStrategicGoals(host,portalTaskState);
+  brainDebugLog('TELEPORTER_OBJECTIVE_STATE',{teleporter:host.name,task:portalTaskState.task?.[host.id]||null,hostHasCake:!!host.cake,teamCakeHeld:!!portalTaskState.cakeHeld||S.P.some(r=>r.team==='R'&&r.cake&&!r.pg&&!r.done),delivered:S.delivered,goals:strategicGoals,keys:portalTaskState.ks||[],cakes:portalTaskState.cs||[],downed:(portalTaskState.down||[]).length,base:RB.slice(),portalExisting:S.portal?.c||null});
   const Dc=strategicGoals.length?bfs(strategicGoals,host):null;
   const downAllies=S.P.filter(needsExternalRescue);
 
@@ -1955,7 +1997,7 @@ function assignRodentTasks(){
 
   // Emergency rescue: satu-satunya Rodent aktif tidak boleh terus
   // terkunci pada tugas Roamer/KeyRunner saat ada kawan yang perlu ditolong.
-  if(act.length===1&&allDownPts.length&&!act[0].cake&&!soloHackerMission){
+  if(act.length===1&&allDownPts.length&&!act[0].cake){
     task[act[0].id]='Rescue';
     rescuers.add(act[0].id);
   }
@@ -1971,7 +2013,7 @@ function assignRodentTasks(){
       let opener=doorCandidates.filter(q=>q.key).sort((a,b)=>dpath(closed.map(d=>[d.x,d.y]),a)-dpath(closed.map(d=>[d.x,d.y]),b))[0]||null;
       if(!opener&&chosen)opener=nearest(doorCandidates,[chosen])[0]||null;
       for(const q of act){
-        if(act.length===1&&allDownPts.length&&!q.cake&&!soloHackerMission){task[q.id]='Rescue';continue;}
+        if(act.length===1&&allDownPts.length&&!q.cake){task[q.id]='Rescue';continue;}
         if(opener&&q===opener){task[q.id]='DoorOpener';claim.key.add(q.id)}
         else if(opener&&opener.key){
           // First key secured: keep the rest of the team with its holder
@@ -2054,7 +2096,7 @@ function assignRodentTasks(){
   }
   // Re-assert emergency rescue after normal Cake/Key assignment so it cannot
   // be overwritten by the ordinary objective allocator.
-  if(act.length===1&&allDownPts.length&&!act[0].cake&&!soloHackerMission){
+  if(act.length===1&&allDownPts.length&&!act[0].cake){
     task[act[0].id]='Rescue';
     rescuers.add(act[0].id);
     claim.rescue.add(act[0].id);
@@ -2804,7 +2846,7 @@ function hackerDoorIndex(d){return (S.doors||[]).findIndex(v=>v.x===d.x&&v.y===d
 
 function bestRodentAct(p,list){
   if(!list||!list.length)return null;
-  if(p.role==='Hacker'&&hackerDedicatedByRoster(p))list=list.filter(a=>{
+  if(p.role==='Hacker'&&hackerDedicatedByRoster(p)&&S.P.filter(r=>r.team==='R'&&!r.pg&&!r.inb&&!r.done).length>1)list=list.filter(a=>{
     if(!/Retas Pintu/.test(a.label||''))return true;
     const m=(a.label||'').match(/Retas Pintu \((\d+),(\d+)\)/);
     const d=m?S.doors.find(v=>v.x===+m[1]&&v.y===+m[2]):null;
@@ -2853,7 +2895,7 @@ function bestRodentAct(p,list){
   const scored=list.map(a=>{
     let s=0;
     const lbl=a.label||'';
-    if(p.role==='Hacker'&&hackerDedicatedByRoster(p)&&/Retas Pintu/.test(lbl))s=-1e9;
+    if(p.role==='Hacker'&&hackerDedicatedByRoster(p)&&!soloRescue&&/Retas Pintu/.test(lbl))s=-1e9;
     else if(/Teleport/.test(lbl))s+=10000+(taskNow==='Carrier'||taskNow==='Roamer'||taskNow==='Rescue'?100:0);
     else if(/🌀 Portal/.test(lbl))s+=220;
     else if(/Bangkitkan semua/.test(lbl))s+=150+(rescueTagged?18:0);
@@ -2863,7 +2905,7 @@ function bestRodentAct(p,list){
       const m=lbl.match(/\((\d+),(\d+)\)/),xy=m?[+m[1],+m[2]]:[p.x,p.y];
       const priority=hackerTunnelPriority(p,xy);
       // Urutan: tunnel berisi Rodent/Hacker + Maid/Kitten dekat > Door 1 > Trap = Door 2 > tunnel biasa.
-      s+=(soloRescue?-40:(priority.urgent?320:75));
+      s+=(soloRescue?(priority.urgent?260:95):(priority.urgent?320:75));
       if(priority.urgent)s+=Math.max(0,12-priority.nearest)*2;
       else if(priority.occupied)s+=8;
     }
@@ -2871,15 +2913,15 @@ function bestRodentAct(p,list){
       const m=lbl.match(/\((\d+),(\d+)\)/)||[];
       const door=m.length?S.doors.find(v=>v.x==+m[1]&&v.y==+m[2]):null;
       const idx=door?hackerDoorIndex(door):-1;
-      s+=idx===0?-1e9:idx===1?180:240;
-      if(door)s+=Math.min(12,Math.max(0,6-(bfs([[door.x,door.y]],p)[p.y]?.[p.x]??6))*1.5);
+      s+=soloRescue?520:(idx===0?-1e9:idx===1?180:240);
+      if(door){s+=Math.min(12,Math.max(0,6-(bfs([[door.x,door.y]],p)[p.y]?.[p.x]??6))*1.5);if(soloRescue){const downTargets=S.P.filter(r=>needsExternalRescue(r));const rescueRoute=downTargets.length?Math.min(...downTargets.map(r=>Math.abs(door.x-r.x)+Math.abs(door.y-r.y))):99;s-=Math.min(180,rescueRoute*8);}}
     }
     else if(/Retas Jebakan|Matikan jebakan/.test(lbl)){
       const m=lbl.match(/\((\d+),(\d+)\)/),trap=m?[+m[1],+m[2]]:null;
       const routeBonus=trap?hackerTrapRouteScore(p,trap): -1000;
       const committed=S.hackerTrapCommitments?.[String(p.id)];
       const retryBonus=trap&&committed&&committed.x===trap[0]&&committed.y===trap[1]?90+Math.min(30,(committed.attempts||0)*10):0;
-      s+=(soloRescue?-30:(12000+routeBonus*12+retryBonus));
+      s+=(soloRescue?-120:(12000+routeBonus*12+retryBonus));
     }
     else if(/Pilih .* jadi Partner/.test(lbl)){
       if(/Cleric|Engineer|Hacker|Guardian|Rider|Thief/.test(lbl))s+=65;
@@ -2909,11 +2951,13 @@ function hackAt(p,x,y){
   }else if(hackable(p).some(c=>c[0]==x&&c[1]==y)&&!(S.off||[]).includes(key)){
     const r=ab(p,v=>v<=3);
     if(r<=3){
-      rvfDiag('HACKER_TRAP_HACK_RESULT',{player:p.name,target:[x,y],roll:r,success:true});
+      rvfDiag('HACKER_TRAP_HACK_RESULT',{player:p.name,target:[x,y],roll:r,success:true,cooldownBefore:S.tcd?.[key]||0});
+      recordHackerTrapAttempt(p,x,y,true,r);
       S.hk=(S.hk||[]).filter(h=>h.k!=key);
       S.hk.push({k:key,r:1e9});
       log('💻 Jebakan ('+x+','+y+') mati untuk Rodent, aktif untuk Feline hanya 1x trigger, lalu CD 2 ronde (dadu '+r+')');
-    }else {rvfDiag('HACKER_TRAP_HACK_RESULT',{player:p.name,target:[x,y],roll:r,success:false});log('💻 Retas Jebakan gagal, dadu '+r);}
+    }else {rvfDiag('HACKER_TRAP_HACK_RESULT',{player:p.name,target:[x,y],roll:r,success:false,cooldownBefore:S.tcd?.[key]||0});
+      recordHackerTrapAttempt(p,x,y,false,r);log('💻 Retas Jebakan gagal, dadu '+r);}
     ok=1;
   }
   if(!ok&&ch(x,y)=='T'&&(!tlocked(x,y)||(x===p.x&&y===p.y))){
@@ -3208,14 +3252,45 @@ function tunnelCoordinationOverride(p,roll){
   brainDebugLog('TUNNEL_WARNING_REJECTED',{player:p.name,action:a,roll,stall:p.stall,currentThreatDistance:current,messageId:msg.id,reason:'CONDITION_CHANGED_OR_NOT_BENEFICIAL'});
   return null;
 }
+function hackerTrapCooldownPlan(p,t){
+ if(!p||!t)return {eligible:false,reason:'INVALID_TARGET'};
+ const key=t[0]+','+t[1];
+ if((S.off||[]).includes(key))return {eligible:false,reason:'ALREADY_DISABLED'};
+ if((S.hk||[]).some(h=>h.k===key&&S.round<h.r))return {eligible:false,reason:'ALREADY_HACKED'};
+ const readyRound=Number(S.tcd?.[key]||0),remaining=Math.max(0,readyRound-S.round);
+ if(!remaining)return {eligible:true,reason:'ACTIVE',remaining:0,etaTurns:0};
+ const raw=assignRodentTasks(),carrier=S.P.find(r=>r.team==='R'&&r.cake&&!r.pg&&!r.inb&&!r.done);
+ let candidates=carrier?[carrier]:S.P.filter(r=>r.team==='R'&&r!==p&&!r.pg&&!r.inb&&!r.done);
+ if(!carrier){const assigned=candidates.filter(r=>['Cake','SubCake','Roamer','KeyRunner','Carrier'].includes(raw.task?.[r.id]));if(assigned.length)candidates=assigned;}
+ let eta=1e9,who=null;
+ for(const r of candidates){
+  let goals=raw.cakeHeld||r.cake?[[RB[0],RB[1]]]:
+   (['Roamer','KeyRunner'].includes(raw.task?.[r.id])?raw.ks||[]:raw.cs||[]);
+  if(!goals.length)continue;
+  const route=hackerCanonicalTrapRoute(r,goals);
+  const idx=route.findIndex(pt=>pt[0]===t[0]&&pt[1]===t[1]);
+  if(idx<1)continue;
+  const turns=Math.max(1,Math.ceil(idx/3.5));
+  if(turns<eta){eta=turns;who=r;}
+ }
+ // Trap reactivates after cooldown. Do not spend the Hacker turn while a Rodent
+ // is expected to cross before that point; hack only if it will be live on arrival.
+ const eligible=eta>remaining; // konservatif: jika ETA tepat sama dengan sisa CD, jangan berjudi pada urutan giliran.
+ return {eligible,reason:eligible?'COOLDOWN_EXPIRES_BEFORE_ARRIVAL':'RODENT_CROSSES_DURING_COOLDOWN',remaining,etaTurns:eta,rodent:who?.name||null,readyRound};
+}
+function hackerTrapShouldHackNow(p,x,y){
+ const plan=hackerTrapCooldownPlan(p,[x,y]);
+ brainDebugLog('HACKER_TRAP_COOLDOWN_CHECK',{player:p?.name,target:[x,y],...plan});
+ return !!plan.eligible;
+}
 function hackerTrapCommitment(p){
   if(!S)return null;
   S.hackerTrapCommitments=S.hackerTrapCommitments||{};
   const saved=S.hackerTrapCommitments[String(p.id)];
   if(saved&&TR.some(t=>t[0]===saved.x&&t[1]===saved.y)&&hackerTrapOnRoute(p,[saved.x,saved.y])&&
-     !S.hk.some(h=>h.k===saved.x+','+saved.y&&S.round<h.r))return saved;
+     !S.hk.some(h=>h.k===saved.x+','+saved.y&&S.round<h.r)&&hackerTrapShouldHackNow(p,saved.x,saved.y))return saved;
   if(saved)delete S.hackerTrapCommitments[String(p.id)];
-  const options=TR.filter(t=>!S.hk.some(h=>h.k===t.join()&&S.round<h.r))
+  const options=TR.filter(t=>!S.hk.some(h=>h.k===t.join()&&S.round<h.r)&&hackerTrapShouldHackNow(p,t[0],t[1]))
     .map(t=>({x:t[0],y:t[1],routeScore:hackerTrapRouteScore(p,t),d:bfs([[t[0],t[1]]],p)[p.y]?.[p.x]??1e9}))
     .filter(t=>t.routeScore>-1e8)
     .sort((a,b)=>b.routeScore-a.routeScore||a.d-b.d);
@@ -4981,7 +5056,7 @@ function requestedSkillAction(body,skill,requestData={}){
     }
     if(type==='trap'){
       const key=x+','+y;
-      const exists=TR.some(t=>t[0]===x&&t[1]===y)&&!S.hk.some(h=>h.k===key&&S.round<h.r);
+      const exists=TR.some(t=>t[0]===x&&t[1]===y)&&!S.hk.some(h=>h.k===key&&S.round<h.r)&&hackerTrapShouldHackNow(body,x,y);
       if(!exists||!hackerTrapApproach(body,x,y))return null;
       return{label:'💻 Retas Jebakan ('+x+','+y+')'};
     }
@@ -5159,8 +5234,9 @@ function broadcastPortalRequests(){
   options.sort((a,b)=>b.score-a.score);
   const unique=[];const seen=new Set();
   for(const o of options){if(seen.has(o.q.id))continue;seen.add(o.q.id);unique.push(o);}
-  if(!unique.length||unique[0].score<=0){brainDebugLog('PORTAL_PRIORITY_NONE',{sender:sender.name,key,bestScore:unique[0]?.score??null});C.portalBroadcastKey=key;return;}
+  if(!unique.length||unique[0].score<=0){brainDebugLog('TELEPORTER_PORTAL_DECISION',{sender:sender.name,decision:'NO_USEFUL_PORTAL_USER',key,bestScore:unique[0]?.score??null,portal:S.portal.c,teamCakeHeld:S.P.some(r=>r.team==='R'&&r.cake&&!r.pg&&!r.done),delivered:S.delivered});brainDebugLog('PORTAL_PRIORITY_NONE',{sender:sender.name,key,bestScore:unique[0]?.score??null});C.portalBroadcastKey=key;return;}
   const primary=unique[0],fallbacks=unique.slice(1).map(o=>({id:o.q.id,name:o.q.name,entry:o.entry,exit:o.exit,score:o.score}));
+  brainDebugLog('TELEPORTER_PORTAL_DECISION',{sender:sender.name,decision:'ASSIGN_PORTAL_USER',primary:primary.q.name,task:assignRodentTasks().task?.[primary.q.id]||null,entry:primary.entry,exit:primary.exit,score:primary.score,normalCost:portalForwardDistance(primary.q,portalStrategicGoals(primary.q)),portalCost:portalForwardDistance(primary.q,portalStrategicGoals(primary.q),primary.exit[0],primary.exit[1])+1,goals:portalStrategicGoals(primary.q),teamCakeHeld:S.P.some(r=>r.team==='R'&&r.cake&&!r.pg&&!r.done),fallbacks:fallbacks.map(f=>({name:f.name,entry:f.entry,exit:f.exit,score:f.score}))});
   C.portalPlan={key,senderId:sender.id,primaryId:primary.q.id,primaryBrainId:localBrainContext(primary.q)?.brain.id||null,primaryName:primary.q.name,entry:primary.entry,exit:primary.exit,fallbacks,status:'requesting',createdRound:S.round,expiresRound:S.round+2};
   C.portalOrders={};
   const ctx=localBrainContext(primary.q);
@@ -6063,15 +6139,16 @@ function aiMove(p){
       if(!step||!tpGood(p,exit))continue;
       const entryThreat=FDm[entry[1]]?.[entry[0]]??0;
       const exitThreat=FDm[exit[1]]?.[exit[0]]??0;
-      if(entryThreat<=2||exitThreat<=2)continue;
+      if(entryThreat<=2||exitThreat<=2){brainDebugLog('TELEPORTER_PORTAL_CANDIDATE_REJECTED',{player:p.name,entry,exit,reason:entryThreat<=2?'ENTRY_THREAT':'EXIT_THREAT',entryThreat,exitThreat,goals});continue;}
       const after=portalForwardDistance(p,goals,exit[0],exit[1]);
       const route=1+after;
-      if(after>=1e8||normal>=1e8||route>normal+1)continue;
+      if(after>=1e8||normal>=1e8||route>normal+1){brainDebugLog('TELEPORTER_PORTAL_CANDIDATE_REJECTED',{player:p.name,entry,exit,reason:'NO_GOAL_PROGRESS',normalCost:normal,portalCost:route,goals});continue;}
       portalSteps.push({step,entry,exit,route,saving:normal-route});
     }
     portalSteps.sort((a,b)=>b.saving-a.saving);
     if(portalSteps.length){
       const chosen=portalSteps[0];
+      brainDebugLog('TELEPORTER_PORTAL_DECISION',{player:p.name,decision:'USE_PORTAL',task:taskState.task?.[p.id]||null,entry:chosen.entry,exit:chosen.exit,normalCost:normal,portalCost:chosen.route,saving:chosen.saving,goals,entryThreat:FDm[chosen.entry[1]]?.[chosen.entry[0]]??0,exitThreat:FDm[chosen.exit[1]]?.[chosen.exit[0]]??0});
       brainDebugLog('PORTAL_ENTRY_HARD_PRIORITY',{player:p.name,entry:chosen.entry,exit:chosen.exit,normalCost:normal,portalCost:chosen.route,saving:chosen.saving});
       return chosen.step;
     }
