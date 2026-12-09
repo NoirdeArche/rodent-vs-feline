@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="id"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Rodent vs Feline – v70 Conditional Tunnel Stall Fix</title>
+<title>Rodent vs Feline – v81 Feline Interception Moss Garden</title>
 <style>
 :root{box-sizing:border-box;--bg:#faf7f0;--fg:#2a2118;--card:#fff;--bd:#d9cfbf;--ac:#c0392b;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1c1814;--fg:#eee6d8;--card:#2a241d;--bd:#4a4034;color-scheme:dark}}
@@ -37,7 +37,7 @@ button.p{background:var(--ac);color:#fff;border-color:var(--ac)}button:disabled{
 .role-timing,.role-blessing{margin:6px 0 0;font-size:12px}
 .role-blessing{padding:5px 7px;border-left:3px solid #d4a017;background:rgba(212,160,23,.09)}
 </style></head><body>
-<h1>🐭 Rodent vs Feline <small style="font-weight:400">– v73 Strategic Draft Brain</small></h1>
+<h1>🐭 Rodent vs Feline <small style="font-weight:400">– v81 Feline Interception Moss Garden</small></h1>
 <div id="wrap">
 <canvas id="cv" width="700" height="700"></canvas>
 <div id="side">
@@ -55,7 +55,7 @@ button.p{background:var(--ac);color:#fff;border-color:var(--ac)}button:disabled{
 
  <div class="card" id="setup" hidden>
   <div class="row"><b>Mode</b><select id="modeSel" onchange="setSessionMode(this.value)"><option value="normal">⚔️ Normal Mode</option><option value="fast">🐭 Fast Mode</option><option value="draft">🎯 Draft Pick</option></select></div>
-  <div class="row"><b>Peta</b><select id="map" onchange="setMap(+this.value);pushLobbyConfig()"><option value="0">Peta Baru</option><option value="1">Taman Melingkar</option></select></div>
+  <div class="row"><b>Peta</b><select id="map" onchange="setMap(+this.value);pushLobbyConfig()"><option value="0">Peta Baru</option><option value="1">Reruntuhan Kebun Lumut</option></select></div>
   <div class="row"><b>Jumlah pemain</b><select id="n" onchange="roster();pushLobbyConfig()"></select></div>
   <div id="onlineRoomMeta" style="font-size:12px;margin:4px 0" hidden></div>
   <div id="roster"></div>
@@ -103,7 +103,7 @@ button.p{background:var(--ac);color:#fff;border-color:var(--ac)}button:disabled{
 <script>
 var ONLINE=0,DRF=0,CNAME='Host';
 let G=["#########################","##......................#","##.#####T##.###T###.#T#.#","##.#####T##.###T###.#T#.#","##.TTTT#................#","##.###T#.############.###","##.......#..............#","##.#.#T#.#.##.###T###.#.#","##.#.#T#.#.##.###T###.#.#","##.#.#T#.#.##.###T###.T.#","##.#.#T#.#.F#.........#.#","##.T.....#.##.#T#.###.#.#","##.##.##.#.TT.#T#.TTT...#","##.##.##.#.##.#T#.###.#.#","##.##.##.#............T.#","##....##.##.#.#.##.#.##.#","##T#.###.##.#.T.##.#....#","##T#........#.#......#T##","##T#.#T####.#.#.#R##.#T##","##TT.TTT###.#........TT##","####.##T###.#############","##TT.....TT.#############","##T#T###.##.#############","##TTT###....#############","#########################"];
-let TR=[[2,1],[8,4],[10,6],[8,11],[4,15],[13,14],[18,14],[19,4],[11,21],[23,16]],CK=[[2,4],[4,21]],KY=[[23,6],[4,11]],DR=[[21,5],[11,15]];
+let TR=[[2,1],[8,4],[10,6],[8,11],[4,15],[13,14],[21,14],[19,4],[11,21],[16,10]],CK=[[2,4],[4,21]],KY=[[21,10],[4,11]],DR=[[21,5],[11,15]];
 const N=25,CS=28,FORM={3:[2,1],4:[3,1],5:[3,2],6:[4,2],7:[4,3],8:[5,3]};
 const RC=['#e63946','#f77f00','#d4a017','#b5179e','#e76f51'],FC=['#1d4ed8','#0891b2','#4338ca'];
 const $=i=>document.getElementById(i),cv=$('cv'),ctx=cv.getContext('2d');
@@ -134,7 +134,7 @@ function felineReach(p,n,allowTunnel=false){
  const D=felineReachMap(p,n,allowTunnel),actor=abilityActor(p);
  return S.P.filter(t=>t!==actor&&!t.inb&&!felineSafeCell(t.x,t.y,allowTunnel)&&D[t.y][t.x]>0&&D[t.y][t.x]<=n);
 }
-const MAPS=[{G,TR,CK,KY,DR},{G:["#########################","#.......................#","#.####.#####.#####.####.#","#.####.#####.TTTTT.####.#","#.####.#####.#####.####.#","#.####.#####.#####.####.#","#.......................#","#.#T##.#####.#####.####.#","#.#T##.#####.#####.####.#","#.#T##.#####.#####.####.#","#.#T##.#####.#####.####.#","#.#T##.#####.#####.####.#","............F............","#.####.#####.#####.##T#.#","#.####.#####.#####.##T#.#","#.####.#####.#####.##T#.#","#.####.#####.#####.##T#.#","#.####.#####.#####.##T#.#","#.......................#","#.####.#####.#####.####.#","#.####.#####.#####.####.#","#.####.TTTTT.#####.####.#","#.####.#####.#####.###R.#","#.......................#","#########################"],TR:[[6,3],[18,3],[12,5],[12,19],[3,18],[21,6],[9,12],[15,12],[6,21]],CK:[[0,12],[24,12]],KY:[[3,9],[12,20]],DR:[[1,12],[23,12]]}];
+const MAPS=[{G,TR,CK,KY,DR},{G:["#########################", "#....T..................#", "#....#.....#.....#......#", "#.......................#", "#.##.###.#.#..#######.#.#", "#....#.....#.....#....#.#", "#....#...........#T...#.#", "#.......................#", "###.##.#..###.###.#.#####", "#.....................#.#", "#..T.#.....#.....#...T..#", "#....#.....#.....#....#.#", "#...........F...........#", "#.#######.##..##.###.##.#", "#....#.....#.....#....#.#", "#................#....#.#", "#....#.....#.....#......#", "#......T........T.....#.#", "##.###.#..##.##.#..##.###", "#.......................#", "#....#.....#.....#....#T#", "#.......................#", "#....#.....#.....#...R..#", "#..........T............#", "#########################"],TR:[[5,1],[18,6],[3,10],[21,10],[7,17],[16,17],[11,23],[23,20]],CK:[[2,12],[22,12]],KY:[[2,3],[20,20]],DR:[[12,5],[12,19]]}];
 function setMap(i){const m=MAPS[i];G=m.G;TR=m.TR;CK=m.CK;KY=m.KY;DR=m.DR;RB=find('R');FB=find('F')}
 let S=null,timer=null;
 const ADAPTIVE_KEY='rvf_adaptive_v3';
@@ -229,56 +229,17 @@ function adaptiveInferAbilityPurpose(p,target,label,before){
   else if(t){const base=(typeof FB!=='undefined'?FB:null);if(base&&Math.abs(t.x-base[0])+Math.abs(t.y-base[1])<=4){guess='melindungi-area-markas-feline';evidence.push('target berada dekat Markas Feline')}else evidence.push('target aktif dipilih')}
   return {guess,confidence:evidence.length>1?.85:.55,evidence};
 }
-
 function adaptiveRecordHumanAbility(p,label,before,after,target,logBefore,prediction){
   if(!ADAPTIVE_ENABLED||!p||p.ai||!['R','F'].includes(p.team))return;
-
-  // Pastikan struktur data Adaptive Learning tersedia,
-  // termasuk untuk data penyimpanan versi lama.
-  ADAPTIVE.abilityRecent=Array.isArray(ADAPTIVE.abilityRecent)
-    ? ADAPTIVE.abilityRecent : [];
-
-  ADAPTIVE.opponentModel=ADAPTIVE.opponentModel||{};
-  ADAPTIVE.opponentModel.abilityPredictionHistory=
-    Array.isArray(ADAPTIVE.opponentModel.abilityPredictionHistory)
-      ? ADAPTIVE.opponentModel.abilityPredictionHistory : [];
-
-  ADAPTIVE.abilityPredictionHistory=Array.isArray(ADAPTIVE.abilityPredictionHistory)
-    ? ADAPTIVE.abilityPredictionHistory : [];
-
+  ADAPTIVE.abilityRecent=ADAPTIVE.abilityRecent||[];ADAPTIVE.abilityPredictionHistory=ADAPTIVE.abilityPredictionHistory||[];
   const outcome=adaptiveAbilityOutcome(before,after,target,logBefore);
   const hit=prediction?(prediction.expectedTarget===(target?.name||'tanpa-target')):null;
   const purpose=adaptiveInferAbilityPurpose(p,target,label,before);
   const record={team:p.team,user:p.name,role:p.role||'',label:String(label||'Aksi tanpa label'),abilityKey:adaptiveAbilityKey(p.role,label),turn:before.turn,phase:before.phase,target:target?{id:target.id,name:target.name,team:target.team,role:target.role,at:target.at}:null,purpose:purpose.guess,purposeEvidence:purpose.evidence,purposeConfidence:purpose.confidence,from:[before.players.find(x=>x.id===p.id)?.x,before.players.find(x=>x.id===p.id)?.y],round:before.round,outcome,prediction:prediction?{expectedTarget:prediction.expectedTarget,confidence:prediction.confidence,samples:prediction.samples,madeBeforeAction:true,hit}:null};
-
-  ADAPTIVE.abilityRecent.push(record);
-  ADAPTIVE.abilityRecent=ADAPTIVE.abilityRecent.slice(-200);
-
-  if(prediction){
-    ADAPTIVE.opponentModel.abilityPredictions=(ADAPTIVE.opponentModel.abilityPredictions||0)+1;
-    ADAPTIVE.opponentModel.abilityPredictionHistory.push({
-      round:record.round,
-      role:record.role,
-      label:record.label,
-      expectedTarget:prediction.expectedTarget,
-      actualTarget:target?.name||'tanpa-target',
-      confidence:prediction.confidence,
-      samples:prediction.samples,
-      hit,
-      outcome:outcome.status,
-      purpose:purpose.guess
-    });
-    ADAPTIVE.opponentModel.abilityPredictionHistory=
-      ADAPTIVE.opponentModel.abilityPredictionHistory.slice(-200);
-
-    if(!hit)ADAPTIVE.opponentModel.abilitySurprises=
-      (ADAPTIVE.opponentModel.abilitySurprises||0)+1;
-  }
-
-  saveAdaptive();
-  refreshAdaptiveStatus();
+  ADAPTIVE.abilityRecent.push(record);ADAPTIVE.abilityRecent=ADAPTIVE.abilityRecent.slice(-200);
+  if(prediction){ADAPTIVE.opponentModel.abilityPredictions=(ADAPTIVE.opponentModel.abilityPredictions||0)+1;ADAPTIVE.opponentModel.abilityPredictionHistory.push({round:record.round,role:record.role,label:record.label,expectedTarget:prediction.expectedTarget,actualTarget:target?.name||'tanpa-target',confidence:prediction.confidence,samples:prediction.samples,hit,outcome:outcome.status,purpose:purpose.guess});ADAPTIVE.abilityPredictionHistory=ADAPTIVE.abilityPredictionHistory.slice(-200);if(!hit)ADAPTIVE.opponentModel.abilitySurprises=(ADAPTIVE.opponentModel.abilitySurprises||0)+1;}
+  saveAdaptive();refreshAdaptiveStatus();
 }
-
 function adaptiveRecordHumanMove(p,from,to){
   if(!ADAPTIVE_ENABLED||!p||p.ai||!from||!to||!['R','F'].includes(p.team))return;
   adaptivePredictHumanMove(p,from,to);
@@ -4340,6 +4301,55 @@ function felineTeamAssignments(){
   }
   return out;
 }
+function felineInterceptionTiles(rodent,feline){
+  // Predict objective first, then contest tiles a few steps ahead of the Rodent.
+  // This is an interception layer; direct lethal captures remain higher priority in aiMove().
+  if(!rodent||rodent.team!=='R'||rodent.inb||rodent.pg||rodent.done)return [];
+  const doors=(S.doors||[]).filter(d=>!d.o);
+  let goal=null,objective='';
+  const dist=(a,b)=>Math.abs(a[0]-b[0])+Math.abs(a[1]-b[1]);
+  if(rodent.cake){goal=[RB[0],RB[1]];objective='RETURN_TO_BASE';}
+  else if(rodent.key&&doors.length){
+    const d=doors.slice().sort((a,b)=>dist([a.x,a.y],[rodent.x,rodent.y])-dist([b.x,b.y],[rodent.x,rodent.y]))[0];
+    goal=[d.x,d.y];objective='LOCKED_DOOR';
+  }else if(!rodent.key){
+    const keys=(S.keys||[]).filter(k=>!k.t);
+    if(keys.length){const k=keys.slice().sort((a,b)=>dist([a.x,a.y],[rodent.x,rodent.y])-dist([b.x,b.y],[rodent.x,rodent.y]))[0];goal=[k.x,k.y];objective='KEY';}
+    else {
+      // Hanya ada satu kue objektif. Jika sudah dibawa atau disetor,
+      // lokasi kue lain tidak lagi menjadi sasaran intersepsi Feline.
+      const cakeAlreadySecured =
+        (S.delivered||0)>0 ||
+        S.P.some(r=>r.team==='R'&&r.cake&&!r.done);
+      const cakes=cakeAlreadySecured?[]:(S.cakes||[]).filter(c=>!c.t);
+      if(cakes.length){const c=cakes.slice().sort((a,b)=>dist([a.x,a.y],[rodent.x,rodent.y])-dist([b.x,b.y],[rodent.x,rodent.y]))[0];goal=[c.x,c.y];objective='CAKE';}
+    }
+  }
+  if(!goal)return [];
+  const rd=bfs([goal],rodent),fromRodent=bfs([[rodent.x,rodent.y]],rodent),fd=bfs([[feline.x,feline.y]],feline);
+  const here=rd[rodent.y]?.[rodent.x]??1e9;
+  if(here>=1e8)return [];
+  const candidates=[];
+  for(let y=0;y<N;y++)for(let x=0;x<N;x++){
+    const ahead=rd[y][x],fromF=fd[y]?.[x]??1e9;
+    if(ahead<2||ahead>5||fromF>=1e8||ch(x,y)==='#'||felineSafeCell(x,y,false))continue;
+    // Keep only tiles lying on (or immediately beside) a shortest Rodent route.
+    const fromStart=fromRodent[y]?.[x]??1e9;
+    if(ahead>=here||fromStart+ahead>here+1)continue;
+    const routeProgress=here-ahead;
+    const score=fromF*1.15+Math.abs(ahead-3)*0.8-routeProgress*0.12;
+    candidates.push({x,y,score});
+  }
+  candidates.sort((a,b)=>a.score-b.score);
+  const picked=[];
+  for(const q of candidates){
+    if(picked.every(v=>Math.abs(v[0]-q.x)+Math.abs(v[1]-q.y)>2))picked.push([q.x,q.y]);
+    if(picked.length>=3)break;
+  }
+  picked.objective=objective;
+  return picked;
+}
+
 function fTargets(p){
   const validPt=pt=>Array.isArray(pt)&&pt.length>=2&&Number.isInteger(+pt[0])&&Number.isInteger(+pt[1])&&+pt[0]>=0&&+pt[0]<N&&+pt[1]>=0&&+pt[1]<N;
   const downR=S.P.filter(q=>q.team=='R'&&!q.done&&q.pg&&!q.sw&&validPt([q.x,q.y]));
@@ -4359,6 +4369,11 @@ function fTargets(p){
   const assigned=assignments[p.id];
   if(assigned){
     brainDebugLog('FELINE_TEAM_ASSIGNMENT',{feline:p.name,target:assigned.name,targetRole:assigned.role,reason:assigned.cake?'CAKE_CARRIER':assigned.key?'KEY_CARRIER':'DISTRIBUTED_PURSUIT'});
+    const intercept=felineInterceptionTiles(assigned,p);
+    if(intercept.length){
+      brainDebugLog('FELINE_INTERCEPTION_PLAN',{feline:p.name,target:assigned.name,targetRole:assigned.role,objective:intercept.objective||null,tiles:intercept.map(q=>[q[0],q[1]])});
+      T.push(intercept);
+    }
     T.push([[assigned.x,assigned.y]]);
   }
   const carriers=actR.filter(q=>q.cake);
@@ -4366,7 +4381,15 @@ function fTargets(p){
   const unassigned=actR.filter(q=>!assigned||q.id!==assigned.id);
   if(unassigned.length)T.push(unassigned.map(q=>[q.x,q.y]));
 
-  const cs=S.cakes.filter(c=>!c.t&&validPt([c.x,c.y])).map(c=>[c.x,c.y]);
+  // Jangan menjaga titik kue cadangan: satu kue saja yang dihitung
+  // sebagai objektif. Setelah dipegang atau disetor, Feline fokus ke
+  // Rodent, kunci, dan jalur pintu.
+  const cakeAlreadySecured =
+    (S.delivered||0)>0 ||
+    S.P.some(r=>r.team==='R'&&r.cake&&!r.done);
+  const cs=cakeAlreadySecured
+    ?[]
+    :S.cakes.filter(c=>!c.t&&validPt([c.x,c.y])).map(c=>[c.x,c.y]);
   if(cs.length)T.push(cs);
 
   if(downR.length)T.push(downR.map(q=>[q.x,q.y]));
