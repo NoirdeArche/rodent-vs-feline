@@ -36,6 +36,12 @@ button.p{background:var(--ac);color:#fff;border-color:var(--ac)}button:disabled{
 .role-ability-name{color:#1a9850;font-weight:800}
 .role-timing,.role-blessing{margin:6px 0 0;font-size:12px}
 .role-blessing{padding:5px 7px;border-left:3px solid #d4a017;background:rgba(212,160,23,.09)}
+
+.guide-overlay{position:fixed;inset:0;z-index:10000;background:rgba(8,12,18,.78);display:flex;align-items:center;justify-content:center;padding:16px}
+.guide-overlay[hidden]{display:none!important}.guide-panel{width:min(920px,96vw);height:min(720px,92vh);background:var(--card,#171b24);color:var(--fg,#eee);border:1px solid var(--bd,#555);border-radius:15px;box-shadow:0 24px 80px #0009;display:flex;flex-direction:column;overflow:hidden}
+.guide-head{display:flex;justify-content:space-between;align-items:center;padding:16px 20px;border-bottom:1px solid var(--bd,#555);gap:12px}.guide-head h2{margin:2px 0;font-size:21px}.guide-head small{opacity:.75}.guide-kicker{font-size:10px;letter-spacing:2px;color:#caa85a;font-weight:800}.guide-close{font-size:20px;min-width:38px;min-height:38px;border-radius:9px}
+.guide-layout{display:grid;grid-template-columns:190px minmax(0,1fr);min-height:0;flex:1}.guide-nav{padding:12px;border-right:1px solid var(--bd,#555);overflow:auto;display:flex;flex-direction:column;gap:6px}.guide-nav button{text-align:left;padding:10px;border-radius:8px;background:transparent;border:1px solid transparent;color:inherit}.guide-nav button.active{background:rgba(202,168,90,.16);border-color:#a88a4b;color:#e7c77c}.guide-content{padding:20px 24px;overflow:auto;line-height:1.58}.guide-content h3{margin:0 0 10px;color:#e5c477}.guide-content h4{margin:18px 0 6px}.guide-content p{margin:7px 0}.guide-content li{margin:5px 0}.guide-note{padding:10px 12px;border-left:3px solid #c49b45;background:rgba(196,155,69,.10);border-radius:5px;margin:12px 0}.guide-role{padding:10px 0;border-bottom:1px solid var(--bd,#555)}.guide-role b{color:#e5c477}.guide-role small{opacity:.7}.guide-pill{display:inline-block;padding:2px 7px;border-radius:20px;background:rgba(120,150,190,.18);font-size:11px;margin:2px}
+@media(max-width:620px){.guide-overlay{padding:5px}.guide-panel{width:100%;height:96vh}.guide-layout{grid-template-columns:118px minmax(0,1fr)}.guide-nav{padding:7px}.guide-nav button{font-size:12px;padding:8px 6px}.guide-content{padding:14px;font-size:13px}.guide-head{padding:12px}.guide-head h2{font-size:17px}}
 </style></head><body>
 <h1>🐭 Rodent vs Feline <small style="font-weight:400">– v81 Feline Interception Moss Garden</small></h1>
 <div id="wrap">
@@ -47,6 +53,7 @@ button.p{background:var(--ac);color:#fff;border-color:var(--ac)}button:disabled{
   <p style="text-align:center;font-size:13px;margin:4px">Pilih mode permainan</p>
   <div class="row"><b>Nickname</b><input id="nickMenu" maxlength="16" placeholder="Nama panggilan kamu…" style="flex:1" oninput="syncNick(this.value)"></div>
   <div class="row"><button type="button" class="p" style="flex:1" onclick="pickMode('normal')">⚔️ Normal Mode (default)</button></div>
+  <div class="row"><button type="button" style="flex:1" onclick="openGameGuide()">📖 Panduan Permainan</button></div>
   <div class="row"><button type="button" style="flex:1" onclick="pickMode('fast')">🐭 Fast Mode (tanpa kemampuan)</button></div>
   <div class="row"><button type="button" style="flex:1" onclick="pickMode('draft')">🎯 Draft Pick (pilih + ban)</button></div>
   <div class="row"><button type="button" style="flex:1" onclick="showNet()">🌐 Online (host / gabung)</button></div>
@@ -88,7 +95,7 @@ button.p{background:var(--ac);color:#fff;border-color:var(--ac)}button:disabled{
   <div id="items"></div>
   <div id="st" style="font-size:13px;margin:4px 0"></div>
   <div id="abs" class="row" style="flex-wrap:wrap"></div>
-  <div class="row"><button type="button" id="reset">Ulang</button><button type="button" onclick="fullResetToMenu()">Menu</button></div>
+  <div class="row"><button type="button" onclick="openGameGuide()">📖 Panduan</button><button type="button" id="reset">Ulang</button><button type="button" onclick="fullResetToMenu()">Menu</button></div>
  </div>
  <div class="card" id="rc" style="font-size:13px" hidden></div>
  <div class="card" id="chatc" hidden><b>💬 Chat (semua pemain)</b><div id="chatlog" style="max-height:120px;overflow:auto;font-size:13px;margin:4px 0"></div><div class="row"><input id="chatin" maxlength="200" style="flex:1" placeholder="ketik pesan…" onkeydown="if(event.key=='Enter')chatSend()"><button type="button" onclick="chatSend()">Kirim</button></div></div>
@@ -100,6 +107,12 @@ button.p{background:var(--ac);color:#fff;border-color:var(--ac)}button:disabled{
  <div class="card"><b>Log</b><div id="log"></div></div>
  <div class="card" style="font-size:13px">Klik kotak kuning di sebelah bidakmu untuk melangkah. Terowongan abu-abu ✖ = ditutup (Maid), biru = dikunci (Hacker); cincin emas pada bidak = target kemampuan; area berwarna di peta = jangkauan kemampuanmu. 🪤 jebakan · 🍰 kue · 🔑 kunci · 🚪 pintu · cokelat = terowongan (khusus Rodent) · merah = Markas Rodent · biru = Markas Feline.</div>
 </div></div>
+<div id="guideOverlay" class="guide-overlay" hidden onclick="if(event.target===this)closeGameGuide()">
+ <section class="guide-panel" role="dialog" aria-modal="true" aria-labelledby="guideTitle">
+  <header class="guide-head"><div><div class="guide-kicker">FIELD MANUAL</div><h2 id="guideTitle">📖 Panduan Rodent vs Feline</h2><small>Panduan aturan, tujuan tim, peta, dan kemampuan role</small></div><button type="button" class="guide-close" onclick="closeGameGuide()" aria-label="Tutup panduan">✕</button></header>
+  <div class="guide-layout"><nav id="guideNav" class="guide-nav" aria-label="Kategori panduan"></nav><article id="guideContent" class="guide-content"></article></div>
+ </section>
+</div>
 <script>
 var ONLINE=0,DRF=0,CNAME='Host';
 let G=["#########################","##......................#","##.#####T##.###T###.#T#.#","##.#####T##.###T###.#T#.#","##.TTTT#................#","##.###T#.############.###","##.......#..............#","##.#.#T#.#.##.###T###.#.#","##.#.#T#.#.##.###T###.#.#","##.#.#T#.#.##.###T###.T.#","##.#.#T#.#.F#.........#.#","##.T.....#.##.#T#.###.#.#","##.##.##.#.TT.#T#.TTT...#","##.##.##.#.##.#T#.###.#.#","##.##.##.#............T.#","##....##.##.#.#.##.#.##.#","##T#.###.##.#.T.##.#....#","##T#........#.#......#T##","##T#.#T####.#.#.#R##.#T##","##TT.TTT###.#........TT##","####.##T###.#############","##TT.....TT.#############","##T#T###.##.#############","##TTT###....#############","#########################"];
@@ -6123,7 +6136,7 @@ function xh(p){const X=!S.over&&!p.ai&&(S.phase=='roll'||S.phase=='move')?xfers(
  +(S.phase=='cpick'?'<b>Pilih target kendali:</b> '+S.cpick.list.map(t=>'<button type="button" onclick="pickCtl(S.cpick.by,S.P['+t.id+'])">'+t.name+'</button>').join(' ')+' ':'')+(S.phase=='grp'?'<b>Arahkan Feline ('+S.grp.n+' langkah):</b> '+[['⬆',0,-1],['⬇',0,1],['⬅',-1,0],['➡',1,0]].map(([l,a,b])=>'<button type="button" onclick="gdir('+a+','+b+')">'+l+'</button>').join(' ')+' ':'')
  +(S.pick?'<b>Klik peta untuk memilih.</b> <button type="button" onclick="S.pick=null;ui()">Batal</button> ':'')+(S.phase=='end'&&!p.ai?'<button type="button" class="p" onclick="endTurn()">Akhiri giliran</button> ':'')+(S.phase=='base'&&!p.ai?'<b>Di Markas:</b> <button type="button" onclick="baseC(0)">Tetap (skip)</button> <button type="button" onclick="baseC(1)">Keluar</button> ':'')
  +X.map((x,i)=>'<button type="button" onclick="reqX(XF['+i+'])">🔁 '+nm(x.i)+' '+x.f.name+'→'+x.t.name+'</button>').join(' ')+' '}
-function stall(k){const p=cp();if(S.phase!='stall')return;S.phase='move';const entered=!!S.stallEntry;S.stallEntry=false;
+function stall(k){const p=cp();if(S.phase!='stall')return;if(!(S.steps>0)){S.phase='move';S.stallEntry=false;rvfDiag('TUNNEL_STALL_REJECTED',{player:p?.name,reason:'NO_STEPS_REMAINING'});return endTurn()}S.phase='move';const entered=!!S.stallEntry;S.stallEntry=false;
  if(k<2){p.stall--;S.bonus=false;S.steps=entered?Math.min(k,S.steps):k;log(p.name+(k?' jalan 1 langkah':' diam')+' (stalling sisa '+p.stall+')');if(!S.steps)return endTurn()}
  if(!legal(p).length){log(p.name+' buntu, sisa langkah hangus.');return endTurn()}
  drive()}
@@ -6310,11 +6323,17 @@ function step(p,x,y){
       }else{
         log('🕳 '+p.name+' melanjutkan gerakan di terowongan (tanpa stalling).');
       }
-    }else{
+    }else if(S.steps>0){
+      // Stalling hanya tersedia bila masih ada langkah pada dadu ini.
       S.phase='stall';
-      log('🕳 '+p.name+' memasuki terowongan: kesempatan stalling tersedia sekarang.');
+      log('🕳 '+p.name+' memasuki terowongan dengan '+S.steps+' langkah tersisa: kesempatan stalling tersedia.');
       win();
       return drive();
+    }else{
+      // Masuk terowongan tepat pada langkah terakhir: tidak ada pilihan stalling.
+      S.stallEntry=false;
+      rvfDiag('TUNNEL_STALL_SKIPPED',{player:p.name,reason:'NO_STEPS_REMAINING',position:[p.x,p.y],stallRemaining:p.stall});
+      log('🕳 '+p.name+' memasuki terowongan pada langkah terakhir; stalling tidak tersedia.');
     }
     S.stallEntry=false;
   }
@@ -6976,7 +6995,7 @@ function ui(){if(!S)return;if(window.HOSTING)bcast();const p=cp();
   : '')+
 '<br><small>CD: '+v.cd+(v.team=='R'?' · Stalling: '+v.stall:'')+'</small>'
 }
- $('abs').innerHTML=!mine()?'<small>Menunggu giliran pemain lain…</small>':(S.phase=='runnerChoice'&&S.runnerChoice&&!p.ai?'<b>👟 Pilih hasil Sprint:</b> <button type="button" onclick="chooseRunnerRoll('+S.runnerChoice.initial+')">Hasil awal: '+S.runnerChoice.initial+'</button> <button type="button" onclick="chooseRunnerRoll('+S.runnerChoice.reroll+')">Hasil reroll: '+S.runnerChoice.reroll+'</button>':xh(p)+(S.phase=='stall'&&!p.ai?'<b>Stalling (bisa langsung saat masuk terowongan):</b> <button type="button" onclick="stall(0)">Diam</button> <button type="button" onclick="stall(1)">1 langkah</button> <button type="button" onclick="stall(2)">Jalan '+S.roll+'</button> ('+p.stall+' sisa)':'')+A.map((a,i)=>'<button type="button" onclick="runAb(AB['+i+'])">'+a.label+'</button>').join(' '));
+ $('abs').innerHTML=!mine()?'<small>Menunggu giliran pemain lain…</small>':(S.phase=='runnerChoice'&&S.runnerChoice&&!p.ai?'<b>👟 Pilih hasil Sprint:</b> <button type="button" onclick="chooseRunnerRoll('+S.runnerChoice.initial+')">Hasil awal: '+S.runnerChoice.initial+'</button> <button type="button" onclick="chooseRunnerRoll('+S.runnerChoice.reroll+')">Hasil reroll: '+S.runnerChoice.reroll+'</button>':xh(p)+(S.phase=='stall'&&!p.ai&&S.steps>0?'<b>Stalling (hanya jika masih ada langkah):</b> <button type="button" onclick="stall(0)">Diam</button> <button type="button" onclick="stall(1)">1 langkah</button> <button type="button" onclick="stall(2)">Lanjutkan sisa '+S.steps+' langkah</button> ('+p.stall+' sisa)':'')+A.map((a,i)=>'<button type="button" onclick="runAb(AB['+i+'])">'+a.label+'</button>').join(' '));
  const taskState=assignRodentTasks();
  $('items').innerHTML=S.P.map(q=>'<span class="tag" style="background:'+q.col+';margin:2px;cursor:pointer" onclick="S.view='+q.id+';ui()">'+q.name+(q.role&&q.role!='—'?'·'+q.role:'')+(q.pg?' 💤':'')+(q.stun?' ⚡':'')+(q.cake?' 🍰':'')+(q.key?' 🔑':'')+(q.role=='Rangers'?' 🏹'+Math.max(0,Math.min(3,Number.isFinite(q.ar)?q.ar:3)):'')+(q.inb?' 🏠':'')+(q.team=='R'&&!q.inb&&!q.done?' · '+taskLabel(taskState.task[q.id]):'')+'</span>').join('');
  const humanRodent=!S.over&&p.team=='R'&&!p.ai&&!p.inb&&!p.done;
@@ -7006,5 +7025,32 @@ function draw(){ctx.clearRect(0,0,700,700);const col={'#':'#deb887','.':'#f5f5dc
   if(p.pg||p.stun>0){ctx.font='13px sans-serif';ctx.fillText(p.pg?'💤':'⚡',cx-9,cy-10)}
   if(p.cake){ctx.font='11px sans-serif';ctx.fillText('🍰',cx+9,cy-9)}ctx.font='19px sans-serif'})}
 draw();
+
+// ============================================================
+// GAME GUIDE — konten dasar mengikuti aturan dan INFO role di game.
+// ============================================================
+const GUIDE_SECTIONS=[
+ {id:'start',label:'Mulai Bermain',html:`<h3>Mulai Bermain</h3><p>Rodent vs Feline adalah permainan dua tim dengan tujuan yang berlawanan. Pilih mode, tentukan peta dan jumlah pemain, lalu atur slot pemain/AI sebelum menekan <b>Mulai</b>.</p><h4>Mode permainan</h4><ul><li><b>Normal Mode:</b> permainan dengan kemampuan role.</li><li><b>Fast Mode:</b> permainan tanpa kemampuan.</li><li><b>Draft Pick:</b> pemain melakukan proses pilih dan ban role.</li><li><b>Online:</b> bermain melalui room; host membuat room dan pemain lain bergabung.</li></ul><div class="guide-note">Pemain yang baru pertama kali bermain sebaiknya membaca bagian Tujuan Tim dan Mekanik Dasar sebelum mulai.</div><h4>Alur giliran</h4><ol><li>Giliran berpindah mengikuti urutan pemain.</li><li>Pemain melakukan aksi awal giliran jika role atau kemampuan memilikinya.</li><li>Lempar dadu untuk memperoleh jatah langkah, kecuali ada efek yang mengubah urutan tersebut.</li><li>Klik kotak tujuan yang disorot untuk bergerak. Ikuti pilihan kemampuan/interaksi yang muncul.</li><li>Giliran berakhir ketika langkah/aksi selesai atau pemain mengakhiri giliran.</li></ol>`},
+ {id:'rodent',label:'Tujuan Rodent 🐭',html:`<h3>Tujuan Tim Rodent 🐭</h3><p>Rodent bekerja sama untuk membawa Kue ke Markas Rodent dan menyelesaikan kepulangan tim.</p><ol><li><b>Ambil Kunci</b> yang diperlukan untuk membuka Pintu terkunci.</li><li><b>Buka Pintu</b> agar jalur menuju area tujuan terbuka.</li><li><b>Ambil Kue</b> dan bawa menuju Markas Rodent.</li><li><b>Setorkan Kue</b> di Markas. Kebutuhan Kue ditampilkan pada status permainan.</li><li><b>Kembali ke Markas:</b> setelah kebutuhan Kue terpenuhi, seluruh Rodent harus kembali ke Markas dan tidak ada Rodent yang masih membutuhkan penyelamatan dari luar.</li></ol><div class="guide-note"><b>Kondisi menang sesuai kode:</b> Rodent menang jika jumlah Kue yang disetor sudah memenuhi kebutuhan, semua Rodent berada di dalam Markas, dan tidak ada yang masih membutuhkan penyelamatan eksternal.</div><h4>Kerja sama</h4><ul><li>Rodent dapat saling membantu membawa objektif dan menyelamatkan rekan.</li><li>Perhatikan siapa yang membawa Kunci atau Kue; operan dapat mengubah siapa yang paling efektif melanjutkan objektif.</li><li>Jangan menganggap pemain yang sudah berada di Markas otomatis berarti tim menang: kondisi seluruh tim tetap diperiksa.</li></ul>`},
+ {id:'feline',label:'Tujuan Feline 🐱',html:`<h3>Tujuan Tim Feline 🐱</h3><p>Feline berusaha menghentikan Rodent menyelesaikan objektif dan membuat seluruh tim Rodent tidak dapat melanjutkan permainan.</p><ul><li>Kejar Rodent yang membawa Kue atau Kunci untuk menghambat progres.</li><li>Gunakan kemampuan role pada waktu dan sasaran yang tepat.</li><li>Manfaatkan jebakan, posisi, dan jalur peta untuk memotong rute Rodent.</li><li>Perhatikan Rodent yang Pingsan maupun yang sedang berusaha kembali ke Markas.</li></ul><div class="guide-note"><b>Kondisi menang sesuai kode:</b> Feline menang ketika seluruh Rodent berstatus Pingsan.</div><p>Feline tidak perlu sekadar mengejar pemain terdekat. Pilih target yang paling berpengaruh terhadap peluang Rodent menyetor Kue atau menyelamatkan rekan.</p>`},
+ {id:'movement',label:'Gerakan & Dadu 🎲',html:`<h3>Gerakan & Dadu 🎲</h3><ul><li>Hasil dadu menentukan jumlah langkah gerak pada giliran tersebut.</li><li>Gerak dilakukan satu kotak per langkah melalui kotak yang legal.</li><li>Gerakan tidak boleh langsung berbalik ke kotak sebelumnya dalam satu rangkaian langkah; pilih arah/rute dengan cermat.</li><li>Jika tidak ada langkah legal, sisa langkah dapat hangus.</li><li>Beberapa role/efek dapat mengubah dadu atau memberi lemparan bonus. Ikuti instruksi yang tampil di layar.</li><li>Rider menggunakan dadu 12 sisi; aturan role/bonus lain mengikuti implementasi permainan.</li></ul><div class="guide-note"><b>Tips:</b> sebelum bergerak, perhatikan pintu, jebakan, terowongan, posisi Feline, dan kotak tujuan yang disorot.</div>`},
+ {id:'map',label:'Peta & Objektif 🗺️',html:`<h3>Peta & Objektif 🗺️</h3><p>Legenda dasar yang ditampilkan pada permainan:</p><ul><li><span class="guide-pill">🍰 Kue</span> Objektif yang harus dibawa Rodent ke Markas.</li><li><span class="guide-pill">🔑 Kunci</span> Digunakan Rodent untuk membuka Pintu terkunci.</li><li><span class="guide-pill">🚪 Pintu</span> Pintu terkunci menghalangi jalur sampai dibuka.</li><li><span class="guide-pill">🪤 Jebakan</span> Dapat memengaruhi pemain yang melewatinya; efek tertentu bergantung pada role.</li><li><span class="guide-pill">Terowongan cokelat</span> Jalur khusus Rodent. Beberapa kemampuan Feline tertentu dapat berinteraksi dengannya.</li><li><span class="guide-pill">Markas merah</span> Markas Rodent.</li><li><span class="guide-pill">Markas biru</span> Markas Feline.</li></ul><h4>Area khusus</h4><p>Markas Rodent merupakan area aman bagi Rodent. Feline tidak dapat memasuki atau melewati Markas Rodent. Terowongan juga bukan jalur umum Feline; pengecualian hanya berlaku pada kemampuan yang memang secara eksplisit mengizinkannya.</p><p>Terowongan abu-abu bertanda ✖ menunjukkan terowongan yang ditutup Maid, sedangkan warna biru menandakan terowongan yang dikunci Hacker.</p>`},
+ {id:'tunnel',label:'Terowongan & Stalling',html:`<h3>Terowongan & Stalling</h3><p>Terowongan adalah jalur khusus Rodent. Kondisi terowongan dapat berubah karena kemampuan role, misalnya penutupan oleh Maid atau penguncian oleh Hacker.</p><ul><li>Periksa apakah terowongan sedang terbuka, ditutup, atau dikunci sebelum memilih rute.</li><li>Masuk ke terowongan dapat memunculkan kesempatan <b>Stalling</b> sesuai kondisi giliran dan sisa langkah.</li><li>Stalling bukan langkah tambahan gratis. Jika langkah gerak sudah habis ketika memasuki terowongan, pilihan untuk melanjutkan gerak tidak boleh muncul.</li><li>Ikuti opsi yang benar-benar tersedia pada layar; jangan mengasumsikan semua terowongan selalu aman dari kemampuan Feline.</li></ul><div class="guide-note">Kitten dapat bergerak bebas di terowongan. Maid memiliki kemampuan yang dapat memengaruhi pemain di terowongan. Periksa deskripsi role untuk rincian dan batasannya.</div>`},
+ {id:'roles',label:'Ensiklopedia Role ✨',html:`<h3>Ensiklopedia Role ✨</h3><p>Daftar berikut mengambil deskripsi kemampuan dari ensiklopedia role yang sudah digunakan game.</p><div id="guideRoleList"></div>`}
+];
+function openGameGuide(section='start'){
+ const ov=document.getElementById('guideOverlay');if(!ov)return;ov.hidden=false;document.body.style.overflow='hidden';
+ const nav=document.getElementById('guideNav');nav.innerHTML=GUIDE_SECTIONS.map(x=>`<button type="button" data-guide="${x.id}" class="${x.id===section?'active':''}" onclick="renderGameGuide('${x.id}')">${x.label}</button>`).join('');renderGameGuide(section);
+}
+function closeGameGuide(){const ov=document.getElementById('guideOverlay');if(ov)ov.hidden=true;document.body.style.overflow='';}
+function renderGameGuide(id){const item=GUIDE_SECTIONS.find(x=>x.id===id)||GUIDE_SECTIONS[0];document.querySelectorAll('#guideNav button').forEach(b=>b.classList.toggle('active',b.dataset.guide===item.id));const box=document.getElementById('guideContent');box.innerHTML=item.html;
+ if(id==='roles'){
+  const list=document.getElementById('guideRoleList');const esc=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  if(typeof INFO==='undefined'){list.textContent='Deskripsi role belum tersedia.';return;}
+  const teams=[['R','🐭 Rodent'],['F','🐱 Feline']];list.innerHTML=teams.map(([team,label])=>`<h4>${label}</h4>`+((ROLES?.[team]||[]).map(role=>`<div class="guide-role"><b>${esc(role)}</b><div>${esc(INFO[role]||'Deskripsi kemampuan belum tersedia.')}</div>${TM?.[role]?`<small>Waktu aktivasi: ${esc(TM[role])}</small>`:''}</div>`).join(''))).join('');
+ }
+}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.getElementById('guideOverlay')?.hidden)closeGameGuide()});
+
 </script>
 </body></html>
