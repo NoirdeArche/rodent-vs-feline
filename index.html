@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="id"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Rodent vs Feline – v81 Feline Interception Moss Garden</title>
+<title>Rodent vs Feline – v88 Narrow Maze + Lasso UI Fix</title>
 <style>
 :root{box-sizing:border-box;--bg:#faf7f0;--fg:#2a2118;--card:#fff;--bd:#d9cfbf;--ac:#c0392b;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1c1814;--fg:#eee6d8;--card:#2a241d;--bd:#4a4034;color-scheme:dark}}
@@ -43,7 +43,7 @@ button.p{background:var(--ac);color:#fff;border-color:var(--ac)}button:disabled{
 .guide-layout{display:grid;grid-template-columns:190px minmax(0,1fr);min-height:0;flex:1}.guide-nav{padding:12px;border-right:1px solid var(--bd,#555);overflow:auto;display:flex;flex-direction:column;gap:6px}.guide-nav button{text-align:left;padding:10px;border-radius:8px;background:transparent;border:1px solid transparent;color:inherit}.guide-nav button.active{background:rgba(202,168,90,.16);border-color:#a88a4b;color:#e7c77c}.guide-content{padding:20px 24px;overflow:auto;line-height:1.58}.guide-content h3{margin:0 0 10px;color:#e5c477}.guide-content h4{margin:18px 0 6px}.guide-content p{margin:7px 0}.guide-content li{margin:5px 0}.guide-note{padding:10px 12px;border-left:3px solid #c49b45;background:rgba(196,155,69,.10);border-radius:5px;margin:12px 0}.guide-role{padding:10px 0;border-bottom:1px solid var(--bd,#555)}.guide-role b{color:#e5c477}.guide-role small{opacity:.7}.guide-pill{display:inline-block;padding:2px 7px;border-radius:20px;background:rgba(120,150,190,.18);font-size:11px;margin:2px}
 @media(max-width:620px){.guide-overlay{padding:5px}.guide-panel{width:100%;height:96vh}.guide-layout{grid-template-columns:118px minmax(0,1fr)}.guide-nav{padding:7px}.guide-nav button{font-size:12px;padding:8px 6px}.guide-content{padding:14px;font-size:13px}.guide-head{padding:12px}.guide-head h2{font-size:17px}}
 </style></head><body>
-<h1>🐭 Rodent vs Feline <small style="font-weight:400">– v81 Feline Interception Moss Garden</small></h1>
+<h1>🐭 Rodent vs Feline <small style="font-weight:400">– v88 Narrow Maze + Lasso UI Fix</small></h1>
 <div id="wrap">
 <canvas id="cv" width="700" height="700"></canvas>
 <div id="side">
@@ -147,7 +147,7 @@ function felineReach(p,n,allowTunnel=false){
  const D=felineReachMap(p,n,allowTunnel),actor=abilityActor(p);
  return S.P.filter(t=>t!==actor&&!t.inb&&!felineSafeCell(t.x,t.y,allowTunnel)&&D[t.y][t.x]>0&&D[t.y][t.x]<=n);
 }
-const MAPS=[{G,TR,CK,KY,DR},{G:["#########################", "#....T..................#", "#....#.....#.....#......#", "#.......................#", "#.##.###.#.#..#######.#.#", "#....#.....#.....#....#.#", "#....#...........#T...#.#", "#.......................#", "###.##.#..###.###.#.#####", "#.....................#.#", "#..T.#.....#.....#...T..#", "#....#.....#.....#....#.#", "#...........F...........#", "#.#######.##..##.###.##.#", "#....#.....#.....#....#.#", "#................#....#.#", "#....#.....#.....#......#", "#......T........T.....#.#", "##.###.#..##.##.#..##.###", "#.......................#", "#....#.....#.....#....#T#", "#.......................#", "#....#.....#.....#...R..#", "#..........T............#", "#########################"],TR:[[5,1],[18,6],[3,10],[21,10],[7,17],[16,17],[11,23],[23,20]],CK:[[2,12],[22,12]],KY:[[2,3],[20,20]],DR:[[12,5],[12,19]]}];
+const MAPS=[{G,TR,CK,KY,DR},{G:["#########################","#.#..T....#.........#...#","#.#.###.#.#.#.#####.###.#","#.....#.#.#.#...#.......#","#.#####.###.###.#.###.###","#.#...#.......#.#.#.....#","#.#.#.#.#######.#.T##.#.#","#...#.#...#.....#...#.#.#","#####.#.###.#######.###.#","#.....#.#...#...........#","#.#T###.#.###########T#.#","#.....#.#...........#.#.#","##.##.#.####F.#####.#...#","#...#.#.......#.#.......#","#.###.#######.#.#.###.###","#...#.#.....#...#.#.....#","###.#.#.###.###.#.#######","#...#..T#.#...#.T.......#","#...#####.###.#.#######.#","#.....#...#...#.........#","#.#.###.#.#..##.####.##T#","#...#...#.#...#.#.....#.#","#.###.###.###.#.#.#.#R#.#","#.......#..T....#.#.....#","#########################"],TR:[[5,1],[18,6],[3,10],[21,10],[7,17],[16,17],[11,23],[23,20]],CK:[[2,12],[22,12]],KY:[[2,3],[20,20]],DR:[[12,5],[12,19]]}];
 function setMap(i){const m=MAPS[i];G=m.G;TR=m.TR;CK=m.CK;KY=m.KY;DR=m.DR;RB=find('R');FB=find('F')}
 let S=null,timer=null;
 const ADAPTIVE_KEY='rvf_adaptive_v3';
@@ -1147,6 +1147,11 @@ function startTurn(){
   if(p.ctl&&!S.posTurn)return false;
   if(p.done)return false;
   S.first=true;S.used=false;S.view=S.cur;S.ask=null;S.sn=0;S.kn=0;p.xu=p.buff==2?1:0;S.gl=0;p.hits={};
+  // Kunci Lasso direset hanya ketika giliran baru benar-benar dimulai.
+  // Penanda berada di state pertandingan agar tidak hilang akibat proxy/refresh UI.
+  S.lassoUsedTurnKey=null;
+  S.lassoUiHiddenTurnKey=null;
+  if(p.role==='Cowboy')p.lassoUsedTurn=false;
   if(p.role=='Gluttony'&&p.gs){p.gt=(p.gt||0)+1;if(p.gt%2==0){const d=rnd(6);log('🐸 '+p.name+' lempar dadu reaksi: '+d);if(d<=3)spit(p)}}
   S.pick=null;if(p.role=='Cleric')p.cd=0;if(p.role=='Rangers'&&p.ar<3)p.ar++;if(p.cd>0)p.cd--;if(p.cd2>0)p.cd2--;
   if(p.pg){
@@ -1309,7 +1314,7 @@ function abilityActor(p){
 }
 
 function acts(p){if(p.pg||p.stun>0||(p.inb&&p.role!='Engineer')||p.seal)return[];const o=[],R=p.role,P=(w,l,run)=>o.push({w:R=='Engineer'&&w=='a'?'k':w,label:l,run,tp:/Teleport/.test(l)}),E=t=>t.team=='R'&&!t.pg&&!t.inb,L=n=>los(p,n);
- if(R=='Cowboy'&&!S.used)L(4).filter(E).forEach(t=>P('k','🤠 Lasso '+t.name,()=>{S.used=true;const d=rnd(6);if(d<=3&&!evade(t,p)){log('🤠 Lasso menarik '+t.name+' ('+d+')');t.x=p.x;t.y=p.y;capture(p)}else log('🤠 Lasso gagal ('+d+')')}));
+ if(R=='Cowboy'&&!S.used&&!p.lassoUsedTurn&&S.lassoUsedTurnKey!==String(S.cur)+':'+String(p.id)&&S.lassoUiHiddenTurnKey!==String(S.cur)+':'+String(p.id))L(4).filter(E).forEach(t=>{const lassoKey=String(S.cur)+':'+String(p.id);P('k','🤠 Lasso '+t.name,()=>{if(S.lassoUsedTurnKey===lassoKey)return;S.lassoUsedTurnKey=lassoKey;p.lassoUsedTurn=true;S.used=true;const d=rnd(6);if(d<=3&&!evade(t,p)){log('🤠 Lasso menarik '+t.name+' ('+d+')');t.x=p.x;t.y=p.y;capture(p)}else log('🤠 Lasso gagal ('+d+')')})});
  if(R=='Wrestler')reach(p,p.buff==1?1:0,false).filter(f=>f.team=='F'&&(p.dk||{})[f.id]!=S.round).forEach(f=>P('k','🤼 Duel '+f.name,()=>duel(p,f)));
  if(R=='Sheriff'&&!S.used&&S.P.some(q=>q.team=='R'&&q.pg))L(4+(p.buff==1)).filter(t=>t.team=='F').forEach(t=>P('k','🔫 Tembak '+t.name,()=>{if(p.xu>0)p.xu--;else S.used=true;const d=ab(p,x=>x<=3);if(d<=3){inflict(t,p,2);log('🔫 '+t.name+' kena Super Stun ('+d+')')}else log('🔫 Meleset ('+d+')')}));
  if(R=='Engineer'&&!S.used){if(p.ai){const t=engTrap(p);if(t)P('a','🔧 Matikan jebakan',()=>{if(p.xu>0)p.xu--;else S.used=true;S.off.push(t[0]+','+t[1]);while(S.off.length>1+(p.buff==2))S.off.shift();log('🔧 '+p.name+' menonaktifkan jebakan di kolom '+t[0]+', baris '+t[1])})}else P('a','🔧 Pilih jebakan (klik di peta)',()=>{S.pick='trap'})}
@@ -1434,6 +1439,12 @@ if(R=='Soulmancer'&&p.cd==0&&!p.sb&&!p.soulBorrowBusy&&!atBase(p)){
   // Pasang record SEBELUM callback: pickCtl() berjalan di dalam callback,
   // sehingga target tunggal harus sudah punya tempat untuk dicatat.
   if(pendingHypnotist)ADAPTIVE_PENDING_ABILITY={actor:q,label:abilityLabel,before:abilityBefore,logBefore:abilityLogBefore,prediction:abilityPrediction,target:null};
+  // Sembunyikan tombol Lasso secara sinkron sebelum hasil dadu diketahui.
+  // Ini melengkapi hard-lock mekanik agar UI tidak menyisakan tombol mati.
+  if(/^🤠 Lasso /.test(abilityLabel)&&q&&q.role==='Cowboy'){
+    S.lassoUiHiddenTurnKey=String(S.cur)+':'+String(q.id);
+    if(typeof ui==='function')ui();
+  }
   a.run();
   if(humanAbility&&S){
     if(pendingHypnotist){
